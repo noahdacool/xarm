@@ -3,7 +3,7 @@
 #include "util.h"
 #include "mm.h"
 
-struct mm *mm_init(const struct hargs *hargs) {
+struct mm *mm_init(const struct hargs *hargs __attribute__((unused))) {
     struct mm *mm = calloc(1, sizeof(struct mm));
     if (!mm) fatal("Out of memory");
     for (size_t size = GUEST_SIZE; size >= MIN_SIZE; size >>= 1) {

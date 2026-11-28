@@ -4,7 +4,7 @@
 #include "decode.h"
 #include "x86.h"
 
-static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs) {
+static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__((unused))) {
     struct xlat *xlat = calloc(1, sizeof(struct xlat));
     if (!xlat) fatal("Out of memory");
 
@@ -27,7 +27,7 @@ static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs) {
     xlat->xbuf_sz = code_bytes * XBUF_FACTOR;
     if (xlat->xbuf_sz < XBUF_MIN) xlat->xbuf_sz = XBUF_MIN;
     xlat->xbuf = mmap(NULL, xlat->xbuf_sz, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (xlat->xbuf == MAP_FAILED) fatal("Failed to allocate translation buffer (%lu bytes)", xlat->xbuf_sz);
+    if (xlat->xbuf == MAP_FAILED) fatal("Failed to allocate translation buffer (%zu bytes)", xlat->xbuf_sz);
 
     xlat->todo_cap = 1024;
     xlat->fixup_cap = 4096;
@@ -77,11 +77,11 @@ static void xlat_add_fixup(struct xlat *xlat, byte *haddr, gaddr_t gaddr) {
     xlat->nfixup++;
 }
 
-static void xlat_run(struct mm *mm, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
+static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
     for (;;) {
         xlat_add_amap(xlat, gaddr_of(gmeta), xlat->xbuf + xlat->xbuf_used);
-        struct intr *intr = decode(mm, xlat, gmeta, hargs);
-        x86_emit_code(xlat, intr, hargs);
+        struct intr *intr = decode(mm, gmeta, hargs);
+        x86_emit_code(xlat, intr, cpu, hargs);
         if (intr->flags & INTR_FLAGS_TODO) {
             if (hargs->flags & HARGS_DEBUG) debug("TODO: instruction at 0x%08x not yet supported", gmeta);
             break;
@@ -90,7 +90,7 @@ static void xlat_run(struct mm *mm, struct xlat *xlat, gmeta_t gmeta, struct har
     }
 }
 
-static void xlat_all(struct mm *mm, struct elf *elf, struct xlat *xlat, struct hargs *hargs) {
+static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs) {
     xlat_add_todo(xlat, elf->entry);
     for (size_t i = 0; i < elf->nregions; i++) xlat_add_todo(xlat, elf->regions[i]);
     for (size_t i = 0; i < elf->nfuncs; i++) xlat_add_todo(xlat, elf->funcs[i]);
@@ -105,12 +105,12 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct xlat *xlat, struct h
             continue;
         }
 
-        xlat_run(mm, xlat, todo, hargs);
+        xlat_run(mm, cpu, xlat, todo, hargs);
     }
 }
 
 struct xlat *xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs) {
     struct xlat *xlat = xlat_init(elf, hargs);
-    xlat_all(mm, elf, xlat, hargs);
+    xlat_all(mm, elf, cpu, xlat, hargs);
     return xlat;
 }

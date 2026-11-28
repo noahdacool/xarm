@@ -134,4 +134,4 @@ struct intr {
 #define ARM_DATA_OPS_REG_MISC_BITS ((0b1000 << ARM_DATA_OPS_REG_OPCODE_SHFT) | (0 << ARM_DATA_OPS_REG_SET_FLAGS_SHFT))
 #define ARM_DATA_OPS_REG_MISC_MASK ((0b1100 << ARM_DATA_OPS_REG_OPCODE_SHFT) | (1 << ARM_DATA_OPS_REG_SET_FLAGS_SHFT))
 
-struct intr *decode(struct mm *mm, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs);
+struct intr *decode(struct mm *mm, gmeta_t gmeta, struct hargs *hargs);

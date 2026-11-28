@@ -60,10 +60,10 @@ struct elf *elf_load(struct mm *mm, const struct hargs *hargs) {
                 size_t nbytes = p->p_filesz < 16 ? p->p_filesz : 16;
                 char buf[nbytes * 3 + 1];
                 debug("Loaded segment %d: vaddr=0x%08x, memsz=0x%08x, filesz=0x%08x", i, p->p_vaddr, p->p_memsz, p->p_filesz);
-                debug("Segment data (first %lu bytes): %s", nbytes, format_bytes(buf, data + p->p_offset, nbytes));
+                debug("Segment data (first %zu bytes): %s", nbytes, format_bytes(buf, data + p->p_offset, nbytes));
             }
             break;
-        case PT_INTERP: fatal("Dynamic linking not supported");
+        case PT_INTERP: fatal("Dynamic linking not supported"); break;
         case PT_PHDR: elf->phdr_gaddr = p->p_vaddr; break;
         default: break;
         }
@@ -95,7 +95,7 @@ struct elf *elf_load(struct mm *mm, const struct hargs *hargs) {
         for (size_t j = 0; j < nsyms; j++) {
             const Elf32_Sym *sym = &symtab[j];
             const Elf32_Str *str = &strtab[sym->st_name];
-            if (sym->st_name >= sh_str->sh_size) warning("Symbol %lu name not in string table", j);
+            if (sym->st_name >= sh_str->sh_size) warning("Symbol %zu name not in string table", j);
             if (str[0] == '$' && (str[1] == 'a' || str[1] == 't') && (str[2] == '\0' || str[2] == '.'))
                 elf->regions[elf->nregions++] = to_gmeta(sym->st_value, str[1] == 't');
             else if ((ELF32_ST_TYPE(sym->st_info) == STT_FUNC || ELF32_ST_TYPE(sym->st_info) == STT_GNU_IFUNC) && sym->st_shndx != SHN_UNDEF)

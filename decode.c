@@ -1,7 +1,7 @@
 #include "decode.h"
 #include "util.h"
 
-static struct intr *decode_arm(struct mm *mm, struct xlat *xlat, gaddr_t gaddr, struct hargs *hargs) {
+static struct intr *decode_arm(struct mm *mm, gaddr_t gaddr, struct hargs *hargs) {
     struct intr *intr = calloc(1, sizeof(struct intr));
     if (!intr) fatal("Out of memory");
 
@@ -86,15 +86,18 @@ static struct intr *decode_arm(struct mm *mm, struct xlat *xlat, gaddr_t gaddr, 
     return intr;
 }
 
-static struct intr *decode_thumb(struct mm *mm, struct xlat *xlat, gaddr_t gaddr, struct hargs *hargs) {
+static struct intr *decode_thumb(struct mm *mm, gaddr_t gaddr, struct hargs *hargs) {
     struct intr *intr = calloc(1, sizeof(struct intr));
     if (!intr) fatal("Out of memory");
 
     intr->flags |= INTR_FLAGS_TODO;
 
+    (void)mm;
+    (void)gaddr;
+    (void)hargs;
     return intr;
 }
 
-struct intr *decode(struct mm *mm, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
-    return ga_thumb(gmeta) ? decode_thumb(mm, xlat, gaddr_of(gmeta), hargs) : decode_arm(mm, xlat, gaddr_of(gmeta), hargs);
+struct intr *decode(struct mm *mm, gmeta_t gmeta, struct hargs *hargs) {
+    return ga_thumb(gmeta) ? decode_thumb(mm, gaddr_of(gmeta), hargs) : decode_arm(mm, gaddr_of(gmeta), hargs);
 }
