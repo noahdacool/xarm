@@ -22,6 +22,7 @@ static struct intr *decode_arm(struct mm *mm, gaddr_t gaddr, struct hargs *hargs
             intr->srcm_reg =  (*insn >> ARM_DATA_OPS_REG_MULT_SRCM_REG_SHFT) & ARM_DATA_OPS_REG_MULT_SRCM_REG_MASK;
         } else if ((*insn & ARM_DATA_OPS_REG_MISC_BITS) == ARM_DATA_OPS_REG_MISC_BITS) {
             // TODO: miscellaneous
+            intr->flags |= INTR_FLAGS_TODO;
         } else {
             intr->operation = INTR_OPERATION_DATA_OPS;
             intr->opcode =    (*insn >> ARM_DATA_OPS_REG_OPCODE_SHFT) & ARM_DATA_OPS_REG_OPCODE_MASK;
@@ -65,7 +66,7 @@ static struct intr *decode_arm(struct mm *mm, gaddr_t gaddr, struct hargs *hargs
         fatal("Logic error: control reached default case of arm family switch");
     }
 
-    if (hargs->flags & HARGS_DEBUG) {
+    if (hargs->flags & HARGS_DEBUG && !(intr->flags & INTR_FLAGS_TODO)) {
         debug("Decoded instruction at 0x%08x:", gaddr);
         debug("  insn_sz = %u", intr->insn_sz);
         debug("  flags = 0x%08x", intr->flags);

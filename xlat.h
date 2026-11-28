@@ -26,6 +26,17 @@ struct xlat {
     struct fixaddr *fixup;
     size_t nfixup;
     size_t fixup_cap;
+
+    struct debug_xlat {
+        size_t ninsn_translated;
+        size_t ninsn_translated_arm;
+        size_t ninsn_translated_thumb;
+        size_t ninsn_unknown;
+        size_t ninsn_unknown_arm;
+        size_t ninsn_unknown_thumb;
+        size_t ninsn_total;
+        size_t ninsn_skipped;
+    } debug;
 };
 
 struct xlat *xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs);

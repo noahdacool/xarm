@@ -82,10 +82,17 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
         xlat_add_amap(xlat, gaddr_of(gmeta), xlat->xbuf + xlat->xbuf_used);
         struct intr *intr = decode(mm, gmeta, hargs);
         x86_emit_code(xlat, intr, cpu, hargs);
+        xlat->debug.ninsn_total++;
         if (intr->flags & INTR_FLAGS_TODO) {
+            xlat->debug.ninsn_unknown++;
+            if (ga_thumb(gmeta)) xlat->debug.ninsn_unknown_thumb++;
+            else xlat->debug.ninsn_unknown_arm++;
             if (hargs->flags & HARGS_DEBUG) debug("TODO: instruction at 0x%08x not yet supported", gmeta);
             break;
         }
+        xlat->debug.ninsn_translated++;
+        if (ga_thumb(gmeta)) xlat->debug.ninsn_translated_thumb++;
+        else xlat->debug.ninsn_translated_arm++;
         gmeta += intr->insn_sz;
     }
 }
@@ -101,11 +108,20 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
         byte *haddr;
         xlat_get_amap(xlat, gaddr_of(todo), &haddr);
         if (haddr) {
+            xlat->debug.ninsn_skipped++;
             if (hargs->flags & HARGS_DEBUG) debug("Address 0x%08x already translated", todo);
             continue;
         }
 
         xlat_run(mm, cpu, xlat, todo, hargs);
+    }
+
+    if (hargs->flags & HARGS_DEBUG) {
+        debug("Translation complete:");
+        debug("  Instructions translated: %zu (%zu arm + %zu thumb = %zu)", xlat->debug.ninsn_translated, xlat->debug.ninsn_translated_arm, xlat->debug.ninsn_translated_thumb, xlat->debug.ninsn_translated_arm + xlat->debug.ninsn_translated_thumb);
+        debug("  Instructions unknown: %zu (%zu arm + %zu thumb = %zu)", xlat->debug.ninsn_unknown, xlat->debug.ninsn_unknown_arm, xlat->debug.ninsn_unknown_thumb, xlat->debug.ninsn_unknown_arm + xlat->debug.ninsn_unknown_thumb);
+        debug("  Total instructions: %zu (%zu translated + %zu unknown = %zu)", xlat->debug.ninsn_total, xlat->debug.ninsn_translated, xlat->debug.ninsn_unknown, xlat->debug.ninsn_translated + xlat->debug.ninsn_unknown);
+        debug("  Instructions skipped: %zu", xlat->debug.ninsn_skipped);
     }
 }
 
