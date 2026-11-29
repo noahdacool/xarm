@@ -1,4 +1,5 @@
 #include "decode.h"
+#include "proc.h"
 #include "util.h"
 #include "macros.h"
 
@@ -14,31 +15,31 @@ static uint32_t arm_expand_imm(uint32_t imm12) {
 
 // This instruction appears to be valid, but it not yet supported by the decoder.
 static void unimplemented(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
-    intr->flags |= INTR_FLAGS_UNIMPLEMENTED;
+    intr->status = INTR_STATUS_UNIMPLEMENTED;
     intr->name = name;
 }
 
 // This instruction does not match any known encoding.
 static void unknown(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
-    intr->flags |= INTR_FLAGS_UNKNOWN;
+    intr->status = INTR_STATUS_UNKNOWN;
     intr->name = name;
 }
 
 // This instruction is classified as undefined in the ARM architecture reference manual.
 static void undefined(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
-    intr->flags |= INTR_FLAGS_UNDEFINED;
+    intr->status = INTR_STATUS_UNDEFINED;
     intr->name = name;
 }
 
 // This instruction is classified as unpredictable in the ARM architecture reference manual.
 static void unpredictable(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
-    intr->flags |= INTR_FLAGS_UNPREDICTABLE;
+    intr->status = INTR_STATUS_UNPREDICTABLE;
     intr->name = name;
 }
 
 // This instruction may have caused a logic error in the decoder.
 static void impossible(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
-    intr->flags |= INTR_FLAGS_IMPOSSIBLE;
+    intr->status = INTR_STATUS_IMPOSSIBLE;
     intr->name = name;
 }
 
@@ -61,14 +62,15 @@ static void decode_a_8_8_102_a1(uint32_t insn, struct intr *intr) {
     }
 
     intr->name      = "MOV (immediate) A1";
-    intr->family    = 0;
-    intr->opcode    = 0;
-    intr->set_flags = s;
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_IMM;
     intr->dest_reg  = rd;
     intr->imm       = arm_expand_imm(imm12);
 
+    if (s)                       intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC)        intr->flags |= INTR_FLAGS_WRITE_PC;
     if (bits(imm12, 11, 8) != 0) intr->flags |= INTR_FLAGS_IMM_CARRY;
-    if (rd == PC_REG)            intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
 // Manual A8.8.102 - MOV (immediate)
@@ -90,10 +92,40 @@ static void decode_a_8_8_102_a2(uint32_t insn, struct intr *intr) {
     }
 
     intr->name      = "MOV (immediate) A2";
-    intr->family    = 0;
-    intr->opcode    = 0;
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_IMM;
     intr->dest_reg  = rd;
     intr->imm       = (imm4 << 12) | imm12;   // imm4:imm12, zero-extended
+}
+
+// Manual A8.8.104 - MOV (register, ARM)
+//   - MOV{S}<c> <Rd>, <Rm>
+//   - cond 00 0 1101 S 0000 Rd 0000 0000 Rm
+static void decode_a_8_8_104_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 11, 4) != 0b00000000) {
+        impossible(insn, intr, "MOV (register, ARM)");
+        return;
+    }
+
+    uint32_t s  = bit (insn, 20);
+    uint32_t rd = bits(insn, 15, 12);
+    uint32_t rm = bits(insn,  3,  0);
+
+    if (rd == 0b1111 && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "MOV (register, ARM)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
 // Manual A5.2.1 - Data-processing (register)
@@ -120,7 +152,7 @@ static void decode_a_5_2_1(uint32_t insn, struct intr *intr) {
     else if (BC(op, 10101))                                   unimplemented(insn, intr, "CMP (register)");
     else if (BC(op, 10111))                                   unimplemented(insn, intr, "CMN (register)");
     else if (BC(op, 1100x))                                   unimplemented(insn, intr, "ORR (register)");
-    else if (BC(op, 1101x) && op2 == 0b00 && imm5 == 0b00000) unimplemented(insn, intr, "MOV (register, ARM)");
+    else if (BC(op, 1101x) && op2 == 0b00 && imm5 == 0b00000) decode_a_8_8_104_a1(insn, intr);
     else if (BC(op, 1101x) && op2 == 0b00 && imm5 != 0b00000) unimplemented(insn, intr, "LSL (immediate)");
     else if (BC(op, 1101x) && op2 == 0b01)                    unimplemented(insn, intr, "LSR (immediate)");
     else if (BC(op, 1101x) && op2 == 0b10)                    unimplemented(insn, intr, "ASR (immediate)");
@@ -743,17 +775,13 @@ static void decode_thumb(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct
 
 // Decode an ARM or Thumb instruction.
 struct intr *decode(struct mm *mm, gmeta_t gmeta, struct intr *intr, struct hargs *hargs) {
+    intr->gaddr = gaddr_of(gmeta);
     intr->name = "no name";
 
     if (ga_thumb(gmeta)) decode_thumb(mm, gaddr_of(gmeta), intr, hargs);
     else decode_arm(mm, gaddr_of(gmeta), intr, hargs);
 
-    if (intr->flags & (INTR_FLAGS_UNIMPLEMENTED | INTR_FLAGS_UNKNOWN | INTR_FLAGS_UNDEFINED | INTR_FLAGS_UNPREDICTABLE | INTR_FLAGS_IMPOSSIBLE)) {
-        intr->flags |= INTR_FLAGS_RUNTIME_ERROR;
-    }
-
-    if ((intr->flags & INTR_FLAGS_RUNTIME_ERROR) ||
-        (intr->flags & INTR_FLAGS_WRITE_PC && intr->condition == COND_AL && !intr->link)) {
+    if (intr->flags & INTR_FLAGS_WRITE_PC && intr->condition == COND_AL && !intr->link) {
         intr->flags |= INTR_FLAGS_ENDS_RUN;
     }
 

@@ -84,43 +84,38 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
         decode(mm, gmeta, &intr, hargs);
         xlat->debug.ninsn_total++;
 
-        if (intr.flags & INTR_FLAGS_UNIMPLEMENTED) {
-            char buf[intr.insn_sz * 3 + 1];
+        char buf[intr.insn_sz * 3 + 1];
+        switch (intr.status) {
+        case INTR_STATUS_OK:
+            if (hargs->flags & HARGS_DEBUG) debug("Translated instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
+            xlat->debug.ninsn_translated++;
+            break;
+        case INTR_STATUS_UNIMPLEMENTED:
             warning("Unimplemented instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_unimplemented++;
-        }
-        else if (intr.flags & INTR_FLAGS_UNKNOWN) {
-            char buf[intr.insn_sz * 3 + 1];
+            break;
+        case INTR_STATUS_UNKNOWN:
             warning("Unknown instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_unknown++;
-        }
-        else if (intr.flags & INTR_FLAGS_UNDEFINED) {
-            char buf[intr.insn_sz * 3 + 1];
+            break;
+        case INTR_STATUS_UNDEFINED:
             warning("Undefined instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_undefined++;
-        }
-        else if (intr.flags & INTR_FLAGS_UNPREDICTABLE) {
-            char buf[intr.insn_sz * 3 + 1];
+            break;
+        case INTR_STATUS_UNPREDICTABLE:
             warning("Unpredictable instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_unpredictable++;
-        }
-        else if (intr.flags & INTR_FLAGS_IMPOSSIBLE) {
-            char buf[intr.insn_sz * 3 + 1];
+            break;
+        case INTR_STATUS_IMPOSSIBLE:
             warning("Impossible instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_impossible++;
-        }
-        else {
-            if (hargs->flags & HARGS_DEBUG) {
-                char buf[intr.insn_sz * 3 + 1];
-                debug("Translated instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
-            }
-            xlat->debug.ninsn_translated++;
+            break;
         }
 
         x86_emit_code(xlat, &intr, cpu, hargs);
 
-        if (intr.flags & INTR_FLAGS_ENDS_RUN) break;
         gmeta += intr.insn_sz;
+        if (intr.flags & INTR_FLAGS_ENDS_RUN || intr.status != INTR_STATUS_OK) break;
     }
 }
 

@@ -1,30 +1,70 @@
 #pragma once
-#include "xlat.h"
+#include "mm.h"
 
 #define INTR_FLAGS_ENDS_RUN      (1u << 0)
 #define INTR_FLAGS_WRITE_PC      (1u << 1)
-#define INTR_FLAGS_UNIMPLEMENTED (1u << 2)
-#define INTR_FLAGS_UNKNOWN       (1u << 3)
-#define INTR_FLAGS_UNDEFINED     (1u << 4)
-#define INTR_FLAGS_UNPREDICTABLE (1u << 5)
-#define INTR_FLAGS_IMPOSSIBLE    (1u << 6)
-#define INTR_FLAGS_RUNTIME_ERROR (1u << 7)
-#define INTR_FLAGS_THUMB         (1u << 8)
-#define INTR_FLAGS_IMM_CARRY     (1u << 9)
+#define INTR_FLAGS_RUNTIME_ERROR (1u << 2)
+#define INTR_FLAGS_THUMB         (1u << 3)
+#define INTR_FLAGS_IMM_CARRY     (1u << 4)
+#define INTR_FLAGS_SET_FLAGS     (1u << 5)
 
-#define PC_REG 15
 #define COND_AL 0b1110
+
+enum intr_status {
+    INTR_STATUS_OK,
+    INTR_STATUS_UNIMPLEMENTED,
+    INTR_STATUS_UNKNOWN,
+    INTR_STATUS_UNDEFINED,
+    INTR_STATUS_UNPREDICTABLE,
+    INTR_STATUS_IMPOSSIBLE,
+};
+
+enum intr_family {
+    INTR_FAM_DATAPROC,
+    INTR_FAM_MULTIPLY,
+    INTR_FAM_LOADSTORE,
+    INTR_FAM_LOADSTOREMULTI,
+    INTR_FAM_BRANCH,
+    INTR_FAM_SYSTEM,
+};
+
+enum intr_opcode {
+    DATAPROC_AND,
+    DATAPROC_EOR,
+    DATAPROC_SUB,
+    DATAPROC_RSB,
+    DATAPROC_ADD,
+    DATAPROC_ADC,
+    DATAPROC_SBC,
+    DATAPROC_RSC,
+    DATAPROC_TST,
+    DATAPROC_TEQ,
+    DATAPROC_CMP,
+    DATAPROC_CMN,
+    DATAPROC_ORR,
+    DATAPROC_MOV,
+    DATAPROC_BIC,
+    DATAPROC_MVN,
+};
+
+enum intr_opkind {
+    OPKIND_IMM,
+    OPKIND_REG,
+    OPKIND_REG_SHIFTED_REG,
+};
 
 // intermediate form
 struct intr {
+    gaddr_t gaddr;
     uint8_t insn_sz;
     uint32_t flags;
+    enum intr_status status;
     const char *name;
 
+    enum intr_family family;
+    enum intr_opcode opcode;
+    enum intr_opkind opkind;
     uint8_t condition;
-    uint8_t family;
-    uint8_t opcode;
-    uint8_t set_flags;
     uint8_t dest_reg;
     uint8_t srcm_reg;
     uint8_t srcn_reg;
