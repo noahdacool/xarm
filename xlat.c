@@ -82,17 +82,41 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
         xlat_add_amap(xlat, gaddr_of(gmeta), xlat->xbuf + xlat->xbuf_used);
         struct intr *intr = decode(mm, gmeta, hargs);
         x86_emit_code(xlat, intr, cpu, hargs);
-        xlat->debug.ninsn_total++;
-        if (intr->flags & INTR_FLAGS_TODO) {
-            xlat->debug.ninsn_unknown++;
-            if (ga_thumb(gmeta)) xlat->debug.ninsn_unknown_thumb++;
-            else xlat->debug.ninsn_unknown_arm++;
-            if (hargs->flags & HARGS_DEBUG) debug("TODO: instruction at 0x%08x not yet supported", gmeta);
-            break;
+
+        if (intr->flags & INTR_FLAGS_UNIMPLEMENTED) {
+            char buf[intr->insn_sz * 3 + 1];
+            warning("Unimplemented instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr->insn_sz), intr->name);
+            intr->flags |= INTR_FLAGS_ENDS_RUN;
+            xlat->debug.ninsn_unimplemented++;
         }
-        xlat->debug.ninsn_translated++;
-        if (ga_thumb(gmeta)) xlat->debug.ninsn_translated_thumb++;
-        else xlat->debug.ninsn_translated_arm++;
+        else if (intr->flags & INTR_FLAGS_UNKNOWN) {
+            char buf[intr->insn_sz * 3 + 1];
+            warning("Unknown instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr->insn_sz), intr->name);
+            intr->flags |= INTR_FLAGS_ENDS_RUN;
+            xlat->debug.ninsn_unknown++;
+        }
+        else if (intr->flags & INTR_FLAGS_UNDEFINED) {
+            char buf[intr->insn_sz * 3 + 1];
+            warning("Undefined instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr->insn_sz), intr->name);
+            intr->flags |= INTR_FLAGS_ENDS_RUN;
+            xlat->debug.ninsn_undefined++;
+        }
+        else if (intr->flags & INTR_FLAGS_UNPREDICTABLE) {
+            char buf[intr->insn_sz * 3 + 1];
+            warning("Unpredictable instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr->insn_sz), intr->name);
+            intr->flags |= INTR_FLAGS_ENDS_RUN;
+            xlat->debug.ninsn_unpredictable++;
+        }
+        else {
+            if (hargs->flags & HARGS_DEBUG) {
+                char buf[intr->insn_sz * 3 + 1];
+                debug("Translated instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr->insn_sz), intr->name);
+            }
+            xlat->debug.ninsn_translated++;
+        }
+
+        xlat->debug.ninsn_total++;
+        if (intr->flags & INTR_FLAGS_ENDS_RUN) break;
         gmeta += intr->insn_sz;
     }
 }
@@ -109,7 +133,6 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
         xlat_get_amap(xlat, gaddr_of(todo), &haddr);
         if (haddr) {
             xlat->debug.ninsn_skipped++;
-            if (hargs->flags & HARGS_DEBUG) debug("Address 0x%08x already translated", todo);
             continue;
         }
 
@@ -118,9 +141,12 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
 
     if (hargs->flags & HARGS_DEBUG) {
         debug("Translation complete:");
-        debug("  Instructions translated: %zu (%zu arm + %zu thumb = %zu)", xlat->debug.ninsn_translated, xlat->debug.ninsn_translated_arm, xlat->debug.ninsn_translated_thumb, xlat->debug.ninsn_translated_arm + xlat->debug.ninsn_translated_thumb);
-        debug("  Instructions unknown: %zu (%zu arm + %zu thumb = %zu)", xlat->debug.ninsn_unknown, xlat->debug.ninsn_unknown_arm, xlat->debug.ninsn_unknown_thumb, xlat->debug.ninsn_unknown_arm + xlat->debug.ninsn_unknown_thumb);
-        debug("  Total instructions: %zu (%zu translated + %zu unknown = %zu)", xlat->debug.ninsn_total, xlat->debug.ninsn_translated, xlat->debug.ninsn_unknown, xlat->debug.ninsn_translated + xlat->debug.ninsn_unknown);
+        debug("  Instructions translated: %zu", xlat->debug.ninsn_translated);
+        debug("  Instructions unimplemented: %zu", xlat->debug.ninsn_unimplemented);
+        debug("  Instructions unknown: %zu", xlat->debug.ninsn_unknown);
+        debug("  Instructions undefined: %zu", xlat->debug.ninsn_undefined);
+        debug("  Instructions unpredictable: %zu", xlat->debug.ninsn_unpredictable);
+        debug("  Instructions total: %zu", xlat->debug.ninsn_total);
         debug("  Instructions skipped: %zu", xlat->debug.ninsn_skipped);
     }
 }

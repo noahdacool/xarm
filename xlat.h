@@ -29,11 +29,10 @@ struct xlat {
 
     struct debug_xlat {
         size_t ninsn_translated;
-        size_t ninsn_translated_arm;
-        size_t ninsn_translated_thumb;
+        size_t ninsn_unimplemented;
         size_t ninsn_unknown;
-        size_t ninsn_unknown_arm;
-        size_t ninsn_unknown_thumb;
+        size_t ninsn_undefined;
+        size_t ninsn_unpredictable;
         size_t ninsn_total;
         size_t ninsn_skipped;
     } debug;
