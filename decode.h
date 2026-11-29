@@ -9,6 +9,11 @@
 #define INTR_FLAGS_UNPREDICTABLE (1u << 5)
 #define INTR_FLAGS_IMPOSSIBLE    (1u << 6)
 #define INTR_FLAGS_RUNTIME_ERROR (1u << 7)
+#define INTR_FLAGS_THUMB         (1u << 8)
+#define INTR_FLAGS_IMM_CARRY     (1u << 9)
+
+#define PC_REG 15
+#define COND_AL 0b1110
 
 // intermediate form
 struct intr {
@@ -17,7 +22,7 @@ struct intr {
     const char *name;
 
     uint8_t condition;
-    uint8_t operation;
+    uint8_t family;
     uint8_t opcode;
     uint8_t set_flags;
     uint8_t dest_reg;
@@ -28,6 +33,8 @@ struct intr {
     uint8_t shft_imm;
     uint8_t shft_src;
     uint8_t shft_type;
+    uint32_t imm;
+    uint32_t link;
 };
 
 struct intr *decode(struct mm *mm, gmeta_t gmeta, struct intr *intr, struct hargs *hargs);

@@ -5,32 +5,95 @@
 // ARM decoding is based on "ARM Architecture Reference Manual: ARMv7-A and ARMv7-R edition" (DDI 0406C).
 // Function names match the section numbers in the manual.
 
-static inline uint32_t bit(uint32_t word, int n) { return (word >> n) & 1; }
-static inline uint32_t bits(uint32_t word, int hi, int lo) { return (word >> lo) & ((1u << (hi - lo + 1)) - 1); }
+// Manual A5.2.4 - ARMExpandImm
+static uint32_t arm_expand_imm(uint32_t imm12) {
+    uint32_t rot = bits(imm12, 11, 8) * 2;
+    uint32_t val = bits(imm12,  7, 0);
+    return rot ? (val >> rot) | (val << (32 - rot)) : val;
+}
 
+// This instruction appears to be valid, but it not yet supported by the decoder.
 static void unimplemented(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_UNIMPLEMENTED;
     intr->name = name;
 }
 
+// This instruction does not match any known encoding.
 static void unknown(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_UNKNOWN;
     intr->name = name;
 }
 
+// This instruction is classified as undefined in the ARM architecture reference manual.
 static void undefined(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_UNDEFINED;
     intr->name = name;
 }
 
+// This instruction is classified as unpredictable in the ARM architecture reference manual.
 static void unpredictable(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_UNPREDICTABLE;
     intr->name = name;
 }
 
+// This instruction may have caused a logic error in the decoder.
 static void impossible(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_IMPOSSIBLE;
     intr->name = name;
+}
+
+// Manual A8.8.102 - MOV (immediate)
+//   - MOV{S}<c> <Rd>, #<const>
+//   - cond 00 1 1101 S 0000 Rd imm12
+static void decode_a_8_8_102_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0011101) {
+        impossible(insn, intr, "MOV (immediate) AI");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == 0b1111 && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "MOV (immediate) A1";
+    intr->family    = 0;
+    intr->opcode    = 0;
+    intr->set_flags = s;
+    intr->dest_reg  = rd;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (bits(imm12, 11, 8) != 0) intr->flags |= INTR_FLAGS_IMM_CARRY;
+    if (rd == PC_REG)            intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.102 - MOV (immediate)
+//   - MOVW<c> <Rd>, #<imm16>
+//   - cond 0011 0000 imm4 Rd imm12
+static void decode_a_8_8_102_a2(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00110000) {
+        impossible(insn, intr, "MOV (immediate) A2");
+        return;
+    }
+
+    uint32_t imm4  = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == 0b1111) {
+        unpredictable(insn, intr, "MOV (immediate) A2");
+        return;
+    }
+
+    intr->name      = "MOV (immediate) A2";
+    intr->family    = 0;
+    intr->opcode    = 0;
+    intr->dest_reg  = rd;
+    intr->imm       = (imm4 << 12) | imm12;   // imm4:imm12, zero-extended
 }
 
 // Manual A5.2.1 - Data-processing (register)
@@ -75,7 +138,7 @@ static void decode_a_5_2_2(uint32_t insn, struct intr *intr) {
     else if (BC(op1, 0101x))                unimplemented(insn, intr, "ADC (register-shifted register)");
     else if (BC(op1, 0110x))                unimplemented(insn, intr, "SBC (register-shifted register)");
     else if (BC(op1, 0111x))                unimplemented(insn, intr, "RSC (register-shifted register)");
-    else if (BC(op1, 10xx0))                unimplemented(insn, intr, "Data-processing and miscellaneous instructions");
+    else if (BC(op1, 10xx0))                impossible(insn, intr, "Data-processing and miscellaneous instructions");
     else if (BC(op1, 10001))                unimplemented(insn, intr, "TST (register-shifted register)");
     else if (BC(op1, 10011))                unimplemented(insn, intr, "TEQ (register-shifted register)");
     else if (BC(op1, 10101))                unimplemented(insn, intr, "CMP (register-shifted register)");
@@ -104,13 +167,13 @@ static void decode_a_5_2_3(uint32_t insn, struct intr *intr) {
     else if (BC(op, 0101x))                 unimplemented(insn, intr, "ADC (immediate)");
     else if (BC(op, 0110x))                 unimplemented(insn, intr, "SBC (immediate)");
     else if (BC(op, 0111x))                 unimplemented(insn, intr, "RSC (immediate)");
-    else if (BC(op, 10xx0))                 unimplemented(insn, intr, "Data-processing and miscellaneous instructions");
+    else if (BC(op, 10xx0))                 impossible(insn, intr, "Data-processing and miscellaneous instructions");
     else if (BC(op, 10001))                 unimplemented(insn, intr, "TST (immediate)");
     else if (BC(op, 10011))                 unimplemented(insn, intr, "TEQ (immediate)");
     else if (BC(op, 10101))                 unimplemented(insn, intr, "CMP (immediate)");
     else if (BC(op, 10111))                 unimplemented(insn, intr, "CMN (immediate)");
     else if (BC(op, 1100x))                 unimplemented(insn, intr, "ORR (immediate)");
-    else if (BC(op, 1101x))                 unimplemented(insn, intr, "MOV (immediate)");
+    else if (BC(op, 1101x))                 decode_a_8_8_102_a1(insn, intr);
     else if (BC(op, 1110x))                 unimplemented(insn, intr, "BIC (immediate)");
     else if (BC(op, 1111x))                 unimplemented(insn, intr, "MVN (immediate)");
     else unknown(insn, intr, "Data-processing (immediate)");
@@ -401,7 +464,7 @@ static void decode_a_5_2(uint32_t insn, struct intr *intr) {
     else if (op == 0 && BC(op1,  0xx1x) && BC(op2, 1011)) decode_a_5_2_9(insn, intr);
     else if (op == 0 && BC(op1,  0xx1x) && BC(op2, 11x1)) decode_a_5_2_9(insn, intr);
     else if (op == 1 && BC(op1, !10xx0))                  decode_a_5_2_3(insn, intr);
-    else if (op == 1 && BC(op1,  10000))                  unimplemented(insn, intr, "MOV (immediate)");
+    else if (op == 1 && BC(op1,  10000))                  decode_a_8_8_102_a2(insn, intr);
     else if (op == 1 && BC(op1,  10100))                  unimplemented(insn, intr, "MOVT");
     else if (op == 1 && BC(op1,  10x10))                  decode_a_5_2_11(insn, intr);
     else unknown(insn, intr, "Data-processing and miscellaneous instructions");
@@ -539,21 +602,27 @@ static void decode_a_5_1(uint32_t insn, struct intr *intr) {
     else unknown(insn, intr, "ARM instruction set encoding");
 }
 
+// Decode an ARM instruction.
 static void decode_arm(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct hargs *hargs __attribute__((unused))) {
     intr->insn_sz = 4;
 
     if (gaddr > mm->size - intr->insn_sz) {
         warning("Instruction address 0x%08x out of guest memory range", gaddr);
-        intr->flags |= INTR_FLAGS_RUNTIME_ERROR | INTR_FLAGS_ENDS_RUN;
+        intr->flags |= INTR_FLAGS_RUNTIME_ERROR;
         return;
     }
     uint32_t insn = *(uint32_t *)(mm->base + gaddr);
 
+    uint32_t cond = bits(insn, 31, 28);
+    intr->condition = (cond == 0b1111) ? COND_AL : cond;
+
     decode_a_5_1(insn, intr);
 }
 
+// Decode a Thumb instruction.
 static void decode_thumb(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct hargs *hargs __attribute__((unused))) {
     intr->insn_sz = 4;
+    intr->flags |= INTR_FLAGS_THUMB;
 
     if (gaddr > mm->size - intr->insn_sz) fatal("Address 0x%08x out of guest memory range", gaddr);
     uint32_t insn = *(uint32_t *)(mm->base + gaddr);
@@ -561,11 +630,21 @@ static void decode_thumb(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct
     unimplemented(insn, intr, "thumb");
 }
 
+// Decode an ARM or Thumb instruction.
 struct intr *decode(struct mm *mm, gmeta_t gmeta, struct intr *intr, struct hargs *hargs) {
     intr->name = "no name";
 
     if (ga_thumb(gmeta)) decode_thumb(mm, gaddr_of(gmeta), intr, hargs);
     else decode_arm(mm, gaddr_of(gmeta), intr, hargs);
+
+    if (intr->flags & (INTR_FLAGS_UNIMPLEMENTED | INTR_FLAGS_UNKNOWN | INTR_FLAGS_UNDEFINED | INTR_FLAGS_UNPREDICTABLE | INTR_FLAGS_IMPOSSIBLE)) {
+        intr->flags |= INTR_FLAGS_RUNTIME_ERROR;
+    }
+
+    if ((intr->flags & INTR_FLAGS_RUNTIME_ERROR) |
+        (intr->flags & INTR_FLAGS_WRITE_PC && intr->condition == COND_AL && !intr->link)) {
+        intr->flags |= INTR_FLAGS_ENDS_RUN;
+    }
 
     return intr;
 }
