@@ -10,9 +10,17 @@ CPPFLAGS += -MMD -MP
 LDFLAGS  ?=
 LDLIBS   ?=
 
-SRCS := $(wildcard *.c)
-OBJS := $(SRCS:%.c=$(BUILD)/%.o)
-DEPS := $(OBJS:.o=.d)
+# Build-time tools run on the machine doing the build: host compiler, and they
+# never see CC/CFLAGS/LDFLAGS (which may be cross- or sysroot-specific).
+HOSTCC     ?= cc
+HOSTCFLAGS ?= -O2 -Wall -Wextra
+
+XPP      := $(BUILD)/tools/xpp
+PP_SRCS  := decode.c
+SRCS     := $(filter-out $(PP_SRCS),$(wildcard *.c))
+GEN_SRCS := $(PP_SRCS:%.c=$(BUILD)/gen/%.c)
+OBJS     := $(SRCS:%.c=$(BUILD)/%.o) $(GEN_SRCS:.c=.o)
+DEPS     := $(OBJS:.o=.d)
 
 .PHONY: all clean
 all: $(BUILD)/$(PROG)
@@ -24,7 +32,22 @@ $(BUILD)/$(PROG): $(OBJS)
 $(BUILD)/%.o: %.c | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
 
-$(BUILD):
+# The preprocessor itself (host tool)
+$(XPP): tools/xpp.c | $(BUILD)/tools
+	$(HOSTCC) $(HOSTCFLAGS) $< -o $@
+
+# .c -> generated C. Depends on the tool, so editing xpp.c regenerates everything.
+$(BUILD)/gen/%.c: %.c $(XPP) | $(BUILD)/gen
+	$(XPP) $< $@
+
+# -I. lets generated code find xarm's headers from build/gen/
+$(BUILD)/gen/%.o: $(BUILD)/gen/%.c | $(BUILD)/gen
+	$(CC) $(CPPFLAGS) -I. $(CFLAGS) -c $< -o $@
+
+# Keep generated .c files after a build (make would otherwise delete them as intermediates)
+.SECONDARY: $(GEN_SRCS)
+
+$(BUILD) $(BUILD)/tools $(BUILD)/gen:
 	mkdir -p $@
 
 clean:
