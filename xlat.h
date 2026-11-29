@@ -33,6 +33,7 @@ struct xlat {
         size_t ninsn_unknown;
         size_t ninsn_undefined;
         size_t ninsn_unpredictable;
+        size_t ninsn_impossible;
         size_t ninsn_total;
         size_t ninsn_skipped;
     } debug;

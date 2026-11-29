@@ -104,6 +104,11 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
             warning("Unpredictable instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_unpredictable++;
         }
+        else if (intr.flags & INTR_FLAGS_IMPOSSIBLE) {
+            char buf[intr.insn_sz * 3 + 1];
+            warning("Impossible instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
+            xlat->debug.ninsn_impossible++;
+        }
         else {
             if (hargs->flags & HARGS_DEBUG) {
                 char buf[intr.insn_sz * 3 + 1];

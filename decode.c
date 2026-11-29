@@ -97,7 +97,12 @@ static void decode_a_8_8_102_a2(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.1 - Data-processing (register)
+//   - cond 000 op(5) xxxx xxxx imm5 op2(2) 0 xxxx
 static void decode_a_5_2_1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 25) != 0b000 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "Data-processing (register)");
+        return;
+    }
     uint32_t op   = bits(insn, 24, 20);
     uint32_t imm5 = bits(insn, 11,  7);
     uint32_t op2  = bits(insn,  6,  5);
@@ -127,7 +132,12 @@ static void decode_a_5_2_1(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.2 - Data-processing (register-shifted register)
+//   - cond 000 op1(5) xxxx xxxx xxxx 0 op2(2) 1 xxxx
 static void decode_a_5_2_2(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 25) != 0b000 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "Data-processing (register-shifted register)");
+        return;
+    }
     uint32_t op1 = bits(insn, 24, 20);
     uint32_t op2 = bits(insn,  6,  5);
     if      (BC(op1, 0000x))                unimplemented(insn, intr, "AND (register-shifted register)");
@@ -154,7 +164,12 @@ static void decode_a_5_2_2(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.3 - Data-processing (immediate)
+//   - cond 001 op(5) Rn xxxx xxxx xxxx xxxx
 static void decode_a_5_2_3(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 25) != 0b001) {
+        impossible(insn, intr, "Data-processing (immediate)");
+        return;
+    }
     uint32_t op = bits(insn, 24, 20);
     uint32_t rn = bits(insn, 19, 16);
     if      (BC(op, 0000x))                 unimplemented(insn, intr, "AND (immediate)");
@@ -180,7 +195,12 @@ static void decode_a_5_2_3(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.5 - Multiply and multiply accumulate
+//   - cond 0000 op(4) xxxx xxxx xxxx 1001 xxxx
 static void decode_a_5_2_5(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 24) != 0b0000 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "Multiply and multiply accumulate");
+        return;
+    }
     uint32_t op = bits(insn, 23, 20);
     if      (BC(op, 000x)) unimplemented(insn, intr, "MUL");
     else if (BC(op, 001x)) unimplemented(insn, intr, "MLA");
@@ -196,7 +216,12 @@ static void decode_a_5_2_5(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.6 - Saturating addition and subtraction
+//   - cond 0001 0 op(2) 0 xxxx xxxx xxxx 0101 xxxx
 static void decode_a_5_2_6(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 23) != 0b00010 || bit(insn, 20) != 0 || bits(insn, 7, 4) != 0b0101) {
+        impossible(insn, intr, "Saturating addition and subtraction");
+        return;
+    }
     uint32_t op = bits(insn, 22, 21);
     if      (op == 0b00) unimplemented(insn, intr, "QADD");
     else if (op == 0b01) unimplemented(insn, intr, "QSUB");
@@ -206,7 +231,12 @@ static void decode_a_5_2_6(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.7 - Halfword multiply and multiply accumulate
+//   - cond 0001 0 op1(2) 0 xxxx xxxx xxxx 1 x op(1) 0 xxxx
 static void decode_a_5_2_7(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 23) != 0b00010 || bit(insn, 20) != 0 || bit(insn, 7) != 1 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "Halfword multiply and multiply accumulate");
+        return;
+    }
     uint32_t op1 = bits(insn, 22, 21);
     uint32_t op  = bit (insn,  5);
     if      (op1 == 0b00)            unimplemented(insn, intr, "SMLABB, SMLABT, SMLATB, SMLATT");
@@ -218,7 +248,12 @@ static void decode_a_5_2_7(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.8 - Extra load/store instructions
+//   - cond 000 op1(5) Rn xxxx xxxx 1 op2(2) 1 xxxx
 static void decode_a_5_2_8(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 25) != 0b000 || bit(insn, 7) != 1 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "Extra load/store instructions");
+        return;
+    }
     uint32_t op1 = bits(insn, 24, 20);
     uint32_t rn  = bits(insn, 19, 16);
     uint32_t op2 = bits(insn,  6,  5);
@@ -242,7 +277,12 @@ static void decode_a_5_2_8(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.9 - Extra load/store instructions, unprivileged
+//   - cond 0000 xx 1 op(1) xxxx Rt xxxx 1 op2(2) 1 xxxx
 static void decode_a_5_2_9(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 24) != 0b0000 || bit(insn, 21) != 1 || bit(insn, 7) != 1 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "Extra load/store instructions, unprivileged");
+        return;
+    }
     uint32_t op  = bit (insn, 20);
     uint32_t rt  = bits(insn, 15, 12);
     uint32_t op2 = bits(insn,  6,  5);
@@ -256,7 +296,12 @@ static void decode_a_5_2_9(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.10 - Synchronization primitives
+//   - cond 0001 op(4) xxxx xxxx xxxx 1001 xxxx
 static void decode_a_5_2_10(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 24) != 0b0001 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "Synchronization primitives");
+        return;
+    }
     uint32_t op = bits(insn, 23, 20);
     if      (BC(op, 0x00)) unimplemented(insn, intr, "SWP, SWPB");
     else if (BC(op, 1000)) unimplemented(insn, intr, "STREX");
@@ -271,7 +316,12 @@ static void decode_a_5_2_10(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.11 - MSR (immediate), and hints
+//   - cond 00110 op(1) 10 op1(4) xxxx xxxx op2(8)
 static void decode_a_5_2_11(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 23) != 0b00110 || bits(insn, 21, 20) != 0b10) {
+        impossible(insn, intr, "MSR (immediate), and hints");
+        return;
+    }
     uint32_t op  = bit (insn, 22);
     uint32_t op1 = bits(insn, 19, 16);
     uint32_t op2 = bits(insn,  7,  0);
@@ -290,7 +340,12 @@ static void decode_a_5_2_11(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2.12 - Miscellaneous instructions
+//   - cond 000 10 op(2) 0 op1(4) xxxx xx B(1) x 0 op2(3) xxxx
 static void decode_a_5_2_12(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 23) != 0b00010 || bit(insn, 20) != 0 || bit(insn, 7) != 0) {
+        impossible(insn, intr, "Miscellaneous instructions");
+        return;
+    }
     uint32_t op  = bits(insn, 22, 21);
     uint32_t op1 = bits(insn, 19, 16);
     uint32_t b   = bit (insn,  9);
@@ -315,7 +370,12 @@ static void decode_a_5_2_12(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.4.1 - Parallel addition and subtraction, signed
+//   - cond 011000 op1(2) xxxx xxxx xxxx op2(3) 1 xxxx
 static void decode_a_5_4_1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b011000 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "Parallel addition and subtraction, signed");
+        return;
+    }
     uint32_t op1 = bits(insn, 21, 20);
     uint32_t op2 = bits(insn,  7,  5);
     if      (op1 == 0b01 && op2 == 0b000) unimplemented(insn, intr, "SADD16");
@@ -340,7 +400,12 @@ static void decode_a_5_4_1(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.4.2 - Parallel addition and subtraction, unsigned
+//   - cond 011001 op1(2) xxxx xxxx xxxx op2(3) 1 xxxx
 static void decode_a_5_4_2(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b011001 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "Parallel addition and subtraction, unsigned");
+        return;
+    }
     uint32_t op1 = bits(insn, 21, 20);
     uint32_t op2 = bits(insn,  7,  5);
     if      (op1 == 0b01 && op2 == 0b000) unimplemented(insn, intr, "UADD16");
@@ -365,7 +430,12 @@ static void decode_a_5_4_2(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.4.3 - Packing, unpacking, saturation, and reversal
+//   - cond 01101 op1(3) A(4) xxxx xxxx op2(3) 1 xxxx
 static void decode_a_5_4_3(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b01101 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "Packing, unpacking, saturation, and reversal");
+        return;
+    }
     uint32_t op1 = bits(insn, 22, 20);
     uint32_t a   = bits(insn, 19, 16);
     uint32_t op2 = bits(insn,  7,  5);
@@ -395,7 +465,12 @@ static void decode_a_5_4_3(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.4.4 - Signed multiply, signed and unsigned divide
+//   - cond 01110 op1(3) xxxx A(4) xxxx op2(3) 1 xxxx
 static void decode_a_5_4_4(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b01110 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "Signed multiply, signed and unsigned divide");
+        return;
+    }
     uint32_t op1 = bits(insn, 22, 20);
     uint32_t a   = bits(insn, 15, 12);
     uint32_t op2 = bits(insn,  7,  5);
@@ -414,7 +489,12 @@ static void decode_a_5_4_4(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.7.1 - Memory hints, Advanced SIMD instructions, and miscellaneous intructions
+//   - cond 11110 op1(7) Rn xxxx xxxx op2(4) xxxx
 static void decode_a_5_7_1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 31, 27) != 0b11110) {
+        impossible(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
+        return;
+    }
     uint32_t op1 = bits(insn, 26, 20);
     uint32_t rn  = bits(insn, 19, 16);
     uint32_t op2 = bits(insn,  7,  4);
@@ -449,7 +529,12 @@ static void decode_a_5_7_1(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.2 - Data-processing and miscellaneous instructions
+//   - cond 00 op(1) op1(5) xxxx xxxx xxxx op2(4) xxxx
 static void decode_a_5_2(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 26) != 0b00) {
+        impossible(insn, intr, "Data-processing and miscellaneous instructions");
+        return;
+    }
     uint32_t op  = bit (insn, 25);
     uint32_t op1 = bits(insn, 24, 20);
     uint32_t op2 = bits(insn,  7,  4);
@@ -471,7 +556,12 @@ static void decode_a_5_2(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.3 - Load/store word and unsigned byte
+//   - cond 01 a op1(5) Rn xxxx xxxx xxx B(1) xxxx
 static void decode_a_5_3(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 26) != 0b01) {
+        impossible(insn, intr, "Load/store word and unsigned byte");
+        return;
+    }
     uint32_t a =   bit (insn, 25);
     uint32_t op1 = bits(insn, 24, 20);
     uint32_t rn =  bits(insn, 19, 16);
@@ -498,7 +588,12 @@ static void decode_a_5_3(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.4 - Media instructions
+//   - cond 011 op1(5) xxxx Rd xxxx op2(3) 1 Rn
 static void decode_a_5_4(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 25) != 0b011 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "Media instructions");
+        return;
+    }
     uint32_t cond = bits(insn, 31, 28);
     uint32_t op1  = bits(insn, 24, 20);
     uint32_t rd   = bits(insn, 15, 12);
@@ -520,7 +615,12 @@ static void decode_a_5_4(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.5 - Branch, branch with link, and block data transfer
+//   - cond 10 op(6) Rn R(1) xxx xxxx xxxx xxxx
 static void decode_a_5_5(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 26) != 0b10) {
+        impossible(insn, intr, "Branch, branch with link, and block data transfer");
+        return;
+    }
     uint32_t op = bits(insn, 25, 20);
     uint32_t rn = bits(insn, 19, 16);
     uint32_t r  = bit (insn, 15);
@@ -545,7 +645,12 @@ static void decode_a_5_5(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.6 - Coprocessor instructions, and Supervisor Call
+//   - cond 11 op1(6) Rn xxxx coproc(4) xxx op(1) xxxx
 static void decode_a_5_6(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 26) != 0b11) {
+        impossible(insn, intr, "Coprocessor instructions, and Supervisor Call");
+        return;
+    }
     uint32_t op1    = bits(insn, 25, 20);
     uint32_t rn     = bits(insn, 19, 16);
     uint32_t coproc = bits(insn, 11,  8);
@@ -568,7 +673,12 @@ static void decode_a_5_6(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.7 - Unconditional instructions
+//   - 1111 op1(8) Rn xxxx xxxx xxx op(1) xxxx
 static void decode_a_5_7(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 31, 28) != 0b1111) {
+        impossible(insn, intr, "Unconditional instructions");
+        return;
+    }
     uint32_t op1 = bits(insn, 27, 20);
     uint32_t rn  = bits(insn, 19, 16);
     uint32_t op  = bit (insn,  4);
@@ -588,6 +698,7 @@ static void decode_a_5_7(uint32_t insn, struct intr *intr) {
 }
 
 // Manual A5.1 - ARM instruction set encoding
+//   - cond(4) op1(3) x xxxx xxxx xxxx xxxx xxx op(1) xxxx
 static void decode_a_5_1(uint32_t insn, struct intr *intr) {
     uint32_t cond = bits(insn, 31, 28);
     uint32_t op1  = bits(insn, 27, 25);
@@ -641,7 +752,7 @@ struct intr *decode(struct mm *mm, gmeta_t gmeta, struct intr *intr, struct harg
         intr->flags |= INTR_FLAGS_RUNTIME_ERROR;
     }
 
-    if ((intr->flags & INTR_FLAGS_RUNTIME_ERROR) |
+    if ((intr->flags & INTR_FLAGS_RUNTIME_ERROR) ||
         (intr->flags & INTR_FLAGS_WRITE_PC && intr->condition == COND_AL && !intr->link)) {
         intr->flags |= INTR_FLAGS_ENDS_RUN;
     }
