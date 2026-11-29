@@ -33,7 +33,7 @@ void debug(const char *format, ...) {
 
 const char *format_bytes(char *buf, const byte *data, size_t nbytes) {
     for (size_t i = 0; i < nbytes; i++) sprintf(buf + i * 3, "%02x ", data[i]);
-    buf[nbytes * 3] = '\0';
+    buf[nbytes * 3 - 1] = '\0'; // replace trailing space with null terminator
     return buf;
 }
 

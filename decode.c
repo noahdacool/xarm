@@ -892,7 +892,11 @@ static void decode_a_5_1(uint32_t insn, struct intr *intr) {
 static void decode_arm(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct hargs *hargs __attribute__((unused))) {
     intr->insn_sz = 4;
 
-    if (gaddr > mm->size - intr->insn_sz) fatal("Address 0x%08x out of guest memory range", gaddr);
+    if (gaddr > mm->size - intr->insn_sz) {
+        warning("Instruction address 0x%08x out of guest memory range", gaddr);
+        intr->flags |= INTR_FLAGS_RUNTIME_ERROR | INTR_FLAGS_ENDS_RUN;
+        return;
+    }
     uint32_t insn = *(uint32_t *)(mm->base + gaddr);
 
     decode_a_5_1(insn, intr);
@@ -907,10 +911,7 @@ static void decode_thumb(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct
     unimplemented(insn, intr, "thumb");
 }
 
-struct intr *decode(struct mm *mm, gmeta_t gmeta, struct hargs *hargs) {
-    struct intr *intr = calloc(1, sizeof(struct intr));
-    if (!intr) fatal("Out of memory");
-
+struct intr *decode(struct mm *mm, gmeta_t gmeta, struct intr *intr, struct hargs *hargs) {
     intr->name = "no name";
 
     if (ga_thumb(gmeta)) decode_thumb(mm, gaddr_of(gmeta), intr, hargs);

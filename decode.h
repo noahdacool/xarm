@@ -8,6 +8,7 @@
 #define INTR_FLAGS_UNDEFINED     (1u << 4)
 #define INTR_FLAGS_UNPREDICTABLE (1u << 5)
 #define INTR_FLAGS_IMPOSSIBLE    (1u << 6)
+#define INTR_FLAGS_RUNTIME_ERROR (1u << 7)
 
 // intermediate form
 struct intr {
@@ -29,4 +30,4 @@ struct intr {
     uint8_t shft_type;
 };
 
-struct intr *decode(struct mm *mm, gmeta_t gmeta, struct hargs *hargs);
+struct intr *decode(struct mm *mm, gmeta_t gmeta, struct intr *intr, struct hargs *hargs);
