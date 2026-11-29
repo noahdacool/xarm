@@ -7,6 +7,7 @@
 #define INTR_FLAGS_THUMB         (1u << 3)
 #define INTR_FLAGS_IMM_CARRY     (1u << 4)
 #define INTR_FLAGS_SET_FLAGS     (1u << 5)
+#define INTR_FLAGS_WRITEBACK     (1u << 6)
 
 #define COND_AL 0b1110
 
@@ -45,6 +46,14 @@ enum intr_opcode {
     DATAPROC_MOV,
     DATAPROC_BIC,
     DATAPROC_MVN,
+    LOADSTOREMULTI_STMIA,
+    LOADSTOREMULTI_STMIB,
+    LOADSTOREMULTI_STMDA,
+    LOADSTOREMULTI_STMDB,
+    LOADSTOREMULTI_LDMIA,
+    LOADSTOREMULTI_LDMIB,
+    LOADSTOREMULTI_LDMDA,
+    LOADSTOREMULTI_LDMDB,
 };
 
 enum intr_opkind {
@@ -83,6 +92,7 @@ struct intr {
     enum shft_type shft_type;
     uint32_t imm;
     uint32_t link;
+    uint16_t reg_list;
 };
 
 struct intr *decode(struct mm *mm, gmeta_t gmeta, struct intr *intr, struct hargs *hargs);

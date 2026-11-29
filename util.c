@@ -4,22 +4,26 @@
 #include "util.h"
 
 void fatal(const char *format, ...) {
+    fprintf(stderr, "\033[0;31m");
     char buf[512];
     snprintf(buf, sizeof(buf), "[FATAL] %s\n", format);
     va_list args;
     va_start(args, format);
     vfprintf(stderr, buf, args);
     va_end(args);
+    fprintf(stderr, "\033[0m");
     exit(1);
 }
 
 void warning(const char *format, ...) {
+    fprintf(stderr, "\033[0;33m");
     char buf[512];
     snprintf(buf, sizeof(buf), "[WARNING] %s\n", format);
     va_list args;
     va_start(args, format);
     vfprintf(stderr, buf, args);
     va_end(args);
+    fprintf(stderr, "\033[0m");
 }
 
 void debug(const char *format, ...) {

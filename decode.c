@@ -63,6 +63,13 @@ static enum shft_type decode_reg_shift(uint32_t *shft_type_raw) {
     return SHFT_LSL;
 }
 
+// Manual P.5.3 - BitCount
+static uint8_t bit_count(uint32_t val) {
+    uint8_t count = 0;
+    for (; val; val >>= 1) count += val & 1;
+    return count;
+}
+
 // This instruction appears to be valid, but it not yet supported by the decoder.
 static void unimplemented(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->status = INTR_STATUS_UNIMPLEMENTED;
@@ -286,6 +293,31 @@ static void decode_a_8_8_104_a1(uint32_t insn, struct intr *intr) {
 
     if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
     if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.133 - PUSH A1
+//   - PUSH<c> <registers>
+//   - cond 100100 1 0 1101 register_list(16)
+static void decode_a_8_8_133_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 16) != 0b100100101101) {
+        impossible(insn, intr, "PUSH A1");
+        return;
+    }
+
+    uint32_t reg_list = bits(insn, 15, 0);
+
+    if (bit_count(reg_list) < 2) {
+        unimplemented(insn, intr, "STMDB/STMFD");
+        return;
+    }
+
+    intr->name     = "PUSH A1";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_STMDB;
+    intr->srcn_reg = CPU_REG_SP;
+    intr->reg_list = reg_list;
+
+    intr->flags |= INTR_FLAGS_WRITEBACK;
 }
 
 // Manual A5.2.1 - Data-processing (register)
@@ -824,7 +856,7 @@ static void decode_a_5_5(uint32_t insn, struct intr *intr) {
     else if (BC(op, 001011)           && rn == 0b1101) unimplemented(insn, intr, "POP (ARM)");
     else if (BC(op, 010000))                           unimplemented(insn, intr, "STMDB (STMFD)");
     else if (BC(op, 010010)           && rn != 0b1101) unimplemented(insn, intr, "STMDB (STMFD)");
-    else if (BC(op, 010010)           && rn == 0b1101) unimplemented(insn, intr, "PUSH");
+    else if (BC(op, 010010)           && rn == 0b1101) decode_a_8_8_133_a1(insn, intr);
     else if (BC(op, 0100x1))                           unimplemented(insn, intr, "LDMDB/LDMEA");
     else if (BC(op, 0110x0))                           unimplemented(insn, intr, "STMID (STMFA)");
     else if (BC(op, 0110x1))                           unimplemented(insn, intr, "LDMIB/LDMED");
