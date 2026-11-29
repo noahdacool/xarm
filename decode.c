@@ -7,21 +7,29 @@
 static inline uint32_t bit(uint32_t word, int n) { return (word >> n) & 1; }
 static inline uint32_t bits(uint32_t word, int hi, int lo) { return (word >> lo) & ((1u << (hi - lo + 1)) - 1); }
 
-static void unimplemented(uint32_t insn, struct intr *intr, const char* name) {
+static void unimplemented(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_UNIMPLEMENTED;
     intr->name = name;
 }
 
-static void unknown(uint32_t insn, struct intr *intr) {
+static void unknown(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_UNKNOWN;
+    intr->name = name;
 }
 
-static void undefined(uint32_t insn, struct intr *intr) {
+static void undefined(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_UNDEFINED;
+    intr->name = name;
 }
 
-static void unpredictable(uint32_t insn, struct intr *intr) {
+static void unpredictable(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->flags |= INTR_FLAGS_UNPREDICTABLE;
+    intr->name = name;
+}
+
+static void impossible(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
+    intr->flags |= INTR_FLAGS_IMPOSSIBLE;
+    intr->name = name;
 }
 
 // Manual A5.2.1 - Data-processing (register)
@@ -60,7 +68,7 @@ static void decode_a_5_2_1(uint32_t insn, struct intr *intr) {
     else if ((op & 0b11110) == 0b01010)                                   unimplemented(insn, intr, "ADC (register)");
     else if ((op & 0b11110) == 0b01100)                                   unimplemented(insn, intr, "SBC (register)");
     else if ((op & 0b11110) == 0b01110)                                   unimplemented(insn, intr, "RSC (register)");
-    else if ((op & 0b11001) == 0b10000)                                   unimplemented(insn, intr, "Data-processing and miscellaneous instructions");
+    else if ((op & 0b11001) == 0b10000)                                   impossible(insn, intr, "Data-processing and miscellaneous instructions");
     else if ((op & 0b11111) == 0b10001)                                   unimplemented(insn, intr, "TST (register)");
     else if ((op & 0b11111) == 0b10011)                                   unimplemented(insn, intr, "TEQ (register)");
     else if ((op & 0b11111) == 0b10101)                                   unimplemented(insn, intr, "CMP (register)");
@@ -74,7 +82,7 @@ static void decode_a_5_2_1(uint32_t insn, struct intr *intr) {
     else if ((op & 0b11110) == 0b11010 && op2 == 0b11 && imm5 != 0b00000) unimplemented(insn, intr, "ROR (immediate)");
     else if ((op & 0b11110) == 0b11100)                                   unimplemented(insn, intr, "BIC (register)");
     else if ((op & 0b11110) == 0b11110)                                   unimplemented(insn, intr, "MVN (register)");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Data-processing (register)");
 }
 
 // Manual A5.2.2 - Data-processing (register-shifted register)
@@ -122,7 +130,7 @@ static void decode_a_5_2_2(uint32_t insn, struct intr *intr) {
     else if ((op1 & 0b11110) == 0b11010 && op2 == 0b11) unimplemented(insn, intr, "ROR (register)");
     else if ((op1 & 0b11110) == 0b11100)                unimplemented(insn, intr, "BIC (register-shifted register)");
     else if ((op1 & 0b11110) == 0b11110)                unimplemented(insn, intr, "MVN (register-shifted register)");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Data-processing (register-shifted register)");
 }
 
 // Manual A5.2.3 - Data-processing (immediate)
@@ -168,7 +176,7 @@ static void decode_a_5_2_3(uint32_t insn, struct intr *intr) {
     else if ((op & 0b11110) == 0b11010)                 unimplemented(insn, intr, "MOV (immediate)");
     else if ((op & 0b11110) == 0b11100)                 unimplemented(insn, intr, "BIC (immediate)");
     else if ((op & 0b11110) == 0b11110)                 unimplemented(insn, intr, "MVN (immediate)");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Data-processing (immediate)");
 }
 
 // Manual A5.2.5 - Multiply and multiply accumulate
@@ -188,14 +196,14 @@ static void decode_a_5_2_5(uint32_t insn, struct intr *intr) {
     if      ((op & 0b1110) == 0b0000) unimplemented(insn, intr, "MUL");
     else if ((op & 0b1110) == 0b0010) unimplemented(insn, intr, "MLA");
     else if ((op & 0b1111) == 0b0100) unimplemented(insn, intr, "UMAAL");
-    else if ((op & 0b1111) == 0b0101) undefined(insn, intr);
+    else if ((op & 0b1111) == 0b0101) undefined(insn, intr, "Multiply and multiply accumulate");
     else if ((op & 0b1111) == 0b0110) unimplemented(insn, intr, "MLS");
-    else if ((op & 0b1111) == 0b0111) undefined(insn, intr);
+    else if ((op & 0b1111) == 0b0111) undefined(insn, intr, "Multiply and multiply accumulate");
     else if ((op & 0b1110) == 0b1000) unimplemented(insn, intr, "UMULL");
     else if ((op & 0b1110) == 0b1010) unimplemented(insn, intr, "UMLAL");
     else if ((op & 0b1110) == 0b1100) unimplemented(insn, intr, "SMULL");
     else if ((op & 0b1110) == 0b1110) unimplemented(insn, intr, "SMLAL");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Multiply and multiply accumulate");
 }
 
 // Manual A5.2.6 - Saturating addition and subtraction
@@ -210,7 +218,7 @@ static void decode_a_5_2_6(uint32_t insn, struct intr *intr) {
     else if (op == 0b01) unimplemented(insn, intr, "QSUB");
     else if (op == 0b10) unimplemented(insn, intr, "QDADD");
     else if (op == 0b11) unimplemented(insn, intr, "QDSUB");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Saturating addition and subtraction");
 }
 
 // Manual A5.2.7 - Halfword multiply and multiply accumulate
@@ -228,7 +236,7 @@ static void decode_a_5_2_7(uint32_t insn, struct intr *intr) {
     else if (op1 == 0b01 && op == 1) unimplemented(insn, intr, "SMULWB, SMULWT");
     else if (op1 == 0b10)            unimplemented(insn, intr, "SMLALBB, SMLALBT, SMLALTB, SMLALTT");
     else if (op1 == 0b11)            unimplemented(insn, intr, "SMULBB, SMULBT, SMULTB, SMULTT");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Halfword multiply and multiply accumulate");
 }
 
 // Manual A5.2.8 - Extra load/store instructions
@@ -269,7 +277,7 @@ static void decode_a_5_2_8(uint32_t insn, struct intr *intr) {
     else if (op2 == 0b11 && (op1 & 0b00101) == 0b00100)                 unimplemented(insn, intr, "STRD (immediate)");
     else if (op2 == 0b11 && (op1 & 0b00101) == 0b00101 && rn != 0b1111) unimplemented(insn, intr, "LDRSH (immediate)");
     else if (op2 == 0b11 && (op1 & 0b00101) == 0b00101 && rn == 0b1111) unimplemented(insn, intr, "LDRSH (literal)");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Extra load/store instructions");
 }
 
 // Manual A5.2.9 - Extra load/store instructions, unprivileged
@@ -286,11 +294,11 @@ static void decode_a_5_2_9(uint32_t insn, struct intr *intr) {
     // 11  | 1  |      | LDRSHT
     if      ((op2 & 0b11) == 0b01 && op == 0)                            unimplemented(insn, intr, "STRHT");
     else if ((op2 & 0b11) == 0b01 && op == 1)                            unimplemented(insn, intr, "LDRHT");
-    else if ((op2 & 0b10) == 0b10 && op == 0 && (rt & 0b0001) == 0b0000) unpredictable(insn, intr);
-    else if ((op2 & 0b10) == 0b10 && op == 0 && (rt & 0b0001) == 0b0001) undefined(insn, intr);
+    else if ((op2 & 0b10) == 0b10 && op == 0 && (rt & 0b0001) == 0b0000) unpredictable(insn, intr, "Extra load/store instructions, unprivileged");
+    else if ((op2 & 0b10) == 0b10 && op == 0 && (rt & 0b0001) == 0b0001) undefined(insn, intr, "Extra load/store instructions, unprivileged");
     else if ((op2 & 0b11) == 0b10 && op == 1)                            unimplemented(insn, intr, "LDRSBT");
     else if ((op2 & 0b11) == 0b11 && op == 1)                            unimplemented(insn, intr, "LDRSHT");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Extra load/store instructions, unprivileged");
 }
 
 // Manual A5.2.10 - Synchronization primitives
@@ -315,7 +323,7 @@ static void decode_a_5_2_10(uint32_t insn, struct intr *intr) {
     else if ((op & 0b1111) == 0b1101) unimplemented(insn, intr, "LDREXB");
     else if ((op & 0b1111) == 0b1110) unimplemented(insn, intr, "STREXH");
     else if ((op & 0b1111) == 0b1111) unimplemented(insn, intr, "LDREXH");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Synchronization primitives");
 }
 
 // Manual A5.2.11 - MSR (immediate), and hints
@@ -346,7 +354,7 @@ static void decode_a_5_2_11(uint32_t insn, struct intr *intr) {
     else if (op == 0 && (op1 & 0b0011) == 0b0001)                                     unimplemented(insn, intr, "MSR (immediate, system level)");
     else if (op == 0 && (op1 & 0b0010) == 0b0010)                                     unimplemented(insn, intr, "MSR (immediate, system level)");
     else if (op == 1)                                                                 unimplemented(insn, intr, "MSR (immediate, system level)");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "MSR (immediate), and hints");
 }
 
 // Manual A5.2.12 - Miscellaneous instructions
@@ -383,15 +391,15 @@ static void decode_a_5_2_12(uint32_t insn, struct intr *intr) {
     else if (op2 == 0b001           && (op & 0b11) == 0b11)                             unimplemented(insn, intr, "CLZ");
     else if (op2 == 0b010           && (op & 0b11) == 0b01)                             unimplemented(insn, intr, "BXJ");
     else if (op2 == 0b011           && (op & 0b11) == 0b01)                             unimplemented(insn, intr, "BLX (register)");
-    else if (op2 == 0b101)                                                              unimplemented(insn, intr, "Saturating addition and subtraction");
+    else if (op2 == 0b101)                                                              decode_a_5_2_6(insn, intr);
     else if (op2 == 0b110           && (op & 0b11) == 0b11)                             unimplemented(insn, intr, "ERET");
     else if (op2 == 0b111           && (op & 0b11) == 0b01)                             unimplemented(insn, intr, "BKPT");
     else if (op2 == 0b111           && (op & 0b11) == 0b10)                             unimplemented(insn, intr, "HVC");
     else if (op2 == 0b111           && (op & 0b11) == 0b11)                             unimplemented(insn, intr, "SMC");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Miscellaneous instructions");
 }
 
-// Manual A5.4.1 - Parallel addition and subtraction
+// Manual A5.4.1 - Parallel addition and subtraction, signed
 static void decode_a_5_4_1(uint32_t insn, struct intr *intr) {
     uint32_t op1 = bits(insn, 21, 20);
     uint32_t op2 = bits(insn,  7,  5);
@@ -432,7 +440,7 @@ static void decode_a_5_4_1(uint32_t insn, struct intr *intr) {
     else if (op1 == 0b11 && op2 == 0b011) unimplemented(insn, intr, "SHSUB16");
     else if (op1 == 0b11 && op2 == 0b100) unimplemented(insn, intr, "SHADD8");
     else if (op1 == 0b11 && op2 == 0b111) unimplemented(insn, intr, "SHSUB8");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Parallel addition and subtraction, signed");
 }
 
 // Manual A5.4.2 - Parallel addition and subtraction, unsigned
@@ -476,7 +484,7 @@ static void decode_a_5_4_2(uint32_t insn, struct intr *intr) {
     else if (op1 == 0b11 && op2 == 0b011) unimplemented(insn, intr, "UHSUB16");
     else if (op1 == 0b11 && op2 == 0b100) unimplemented(insn, intr, "UHADD8");
     else if (op1 == 0b11 && op2 == 0b111) unimplemented(insn, intr, "UHSUB8");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Parallel addition and subtraction, unsigned");
 }
 
 // Manual A5.4.3 - Packing, unpacking, saturation, and reversal
@@ -529,7 +537,7 @@ static void decode_a_5_4_3(uint32_t insn, struct intr *intr) {
     else if ((op1 & 0b111) == 0b111 && (op2 & 0b111) == 0b011 && a != 0b1111) unimplemented(insn, intr, "UXTAH");
     else if ((op1 & 0b111) == 0b111 && (op2 & 0b111) == 0b011 && a == 0b1111) unimplemented(insn, intr, "UXTH");
     else if ((op1 & 0b111) == 0b111 && (op2 & 0b111) == 0b101)                unimplemented(insn, intr, "REVSH");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Packing, unpacking, saturation, and reversal");
 }
 
 // Manual A5.4.4 - Signed multiply, signed and unsigned divide
@@ -560,7 +568,7 @@ static void decode_a_5_4_4(uint32_t insn, struct intr *intr) {
     else if (op1 == 0b101 && (op2 & 0b110) == 0b000 && a != 0b1111) unimplemented(insn, intr, "SMMLA");
     else if (op1 == 0b101 && (op2 & 0b110) == 0b000 && a == 0b1111) unimplemented(insn, intr, "SMMUL");
     else if (op1 == 0b101 && (op2 & 0b110) == 0b110)                unimplemented(insn, intr, "SMMLS");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Signed multiply, signed and unsigned divide");
 }
 
 // Manual A5.7.1 - Memory hints, Advanced SIMD instructions, and miscellaneous intructions
@@ -602,28 +610,28 @@ static void decode_a_5_7_1(uint32_t insn, struct intr *intr) {
     else if ((op1 & 0b1110001) == 0b1000000)                                                        unimplemented(insn, intr, "Advanced SIMD element or structure load/store instructions");
     else if ((op1 & 0b1110111) == 0b1000001)                                                        unimplemented(insn, intr, "Unallocated memory hint");
     else if ((op1 & 0b1110111) == 0b1000101)                                                        unimplemented(insn, intr, "PLI (immediate, literal)");
-    else if ((op1 & 0b1110011) == 0b1000011)                                                        unpredictable(insn, intr);
+    else if ((op1 & 0b1110011) == 0b1000011)                                                        unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
     else if ((op1 & 0b1110111) == 0b1010001                             && (rn & 0b1111) != 0b1111) unimplemented(insn, intr, "PLD, PLDW (immediate)");
-    else if ((op1 & 0b1110111) == 0b1010001                             && (rn & 0b1111) == 0b1111) unknown(insn, intr);
+    else if ((op1 & 0b1110111) == 0b1010001                             && (rn & 0b1111) == 0b1111) unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
     else if ((op1 & 0b1110111) == 0b1010101                             && (rn & 0b1111) != 0b1111) unimplemented(insn, intr, "PLD, PLDW (immediate)");
     else if ((op1 & 0b1110111) == 0b1010101                             && (rn & 0b1111) == 0b1111) unimplemented(insn, intr, "PLD, PLDW (literal)");
-    else if ((op1 & 0b1111111) == 0b1010011)                                                        unpredictable(insn, intr);
-    else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1111) == 0b0000)                            unpredictable(insn, intr);
+    else if ((op1 & 0b1111111) == 0b1010011)                                                        unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
+    else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1111) == 0b0000)                            unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
     else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1111) == 0b0001)                            unimplemented(insn, intr, "CLREX");
-    else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1110) == 0b0010)                            unpredictable(insn, intr);
+    else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1110) == 0b0010)                            unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
     else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1111) == 0b0100)                            unimplemented(insn, intr, "DSB");
     else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1111) == 0b0101)                            unimplemented(insn, intr, "DMB");
     else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1111) == 0b0110)                            unimplemented(insn, intr, "ISB");
-    else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1111) == 0b0111)                            unpredictable(insn, intr);
-    else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1000) == 0b1000)                            unpredictable(insn, intr);
-    else if ((op1 & 0b1111011) == 0b1011011)                                                        unpredictable(insn, intr);
+    else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1111) == 0b0111)                            unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
+    else if ((op1 & 0b1111111) == 0b1010111 && (op2 & 0b1000) == 0b1000)                            unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
+    else if ((op1 & 0b1111011) == 0b1011011)                                                        unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
     else if ((op1 & 0b1110111) == 0b1100001 && (rn & 0b0001) == 0b0000)                             unimplemented(insn, intr, "Unallocated memory hint");
     else if ((op1 & 0b1110111) == 0b1100101 && (rn & 0b0001) == 0b0000)                             unimplemented(insn, intr, "PLI (register)");
     else if ((op1 & 0b1110111) == 0b1110001 && (rn & 0b0001) == 0b0000)                             unimplemented(insn, intr, "PLD, PLDW (register)");
     else if ((op1 & 0b1110111) == 0b1110101 && (rn & 0b0001) == 0b0000)                             unimplemented(insn, intr, "PLD, PLDW (register)");
-    else if ((op1 & 0b1100011) == 0b1100011 && (rn & 0b0001) == 0b0000)                             unpredictable(insn, intr);
-    else if ((op1 & 0b1111111) == 0b1111111 && (rn & 0b1111) == 0b1111)                             undefined(insn, intr);
-    else unknown(insn, intr);
+    else if ((op1 & 0b1100011) == 0b1100011 && (rn & 0b0001) == 0b0000)                             unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
+    else if ((op1 & 0b1111111) == 0b1111111 && (rn & 0b1111) == 0b1111)                             undefined(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
+    else unknown(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
 }
 
 // Manual A5.2 - Data-processing and miscellaneous instructions
@@ -645,22 +653,22 @@ static void decode_a_5_2(uint32_t insn, struct intr *intr) {
     // 1  | not 10xxx |      | Data-processing (immediate)
     // 1  | 10000     |      | MOV (immediate)
     // 1  | 10100     |      | MOVT
-    // 1  | 10x10     |      | MSR (immediate)
-    if      (op == 0 && (op1 & 0b11001) != 0b10001 && (op2 & 0b0001) == 0b0000) decode_a_5_2_1(insn, intr);
-    else if (op == 0 && (op1 & 0b11001) != 0b10001 && (op2 & 0b1001) == 0b0001) decode_a_5_2_2(insn, intr);
-    else if (op == 0 && (op1 & 0b11001) == 0b10001 && (op2 & 0b1000) == 0b0000) decode_a_5_2_12(insn, intr);
-    else if (op == 0 && (op1 & 0b11001) == 0b10001 && (op2 & 0b1001) == 0b1000) decode_a_5_2_7(insn, intr);
+    // 1  | 10x10     |      | MSR (immediate), and hints
+    if      (op == 0 && (op1 & 0b11001) != 0b10000 && (op2 & 0b0001) == 0b0000) decode_a_5_2_1(insn, intr);
+    else if (op == 0 && (op1 & 0b11001) != 0b10000 && (op2 & 0b1001) == 0b0001) decode_a_5_2_2(insn, intr);
+    else if (op == 0 && (op1 & 0b11001) == 0b10000 && (op2 & 0b1000) == 0b0000) decode_a_5_2_12(insn, intr);
+    else if (op == 0 && (op1 & 0b11001) == 0b10000 && (op2 & 0b1001) == 0b1000) decode_a_5_2_7(insn, intr);
     else if (op == 0 && (op1 & 0b10000) == 0b00000 && (op2 & 0b1111) == 0b1001) decode_a_5_2_5(insn, intr);
     else if (op == 0 && (op1 & 0b10000) == 0b10000 && (op2 & 0b1111) == 0b1001) decode_a_5_2_10(insn, intr);
-    else if (op == 0 && (op1 & 0b10010) != 0b00010 && (op2 & 0b1111) == 0b1011) unimplemented(insn, intr, "Extra load/store instructions");
-    else if (op == 0 && (op1 & 0b10010) != 0b00010 && (op2 & 0b1101) == 0b1101) unimplemented(insn, intr, "Extra load/store instructions");
-    else if (op == 0 && (op1 & 0b10010) == 0b00010 && (op2 & 0b1111) == 0b1011) unimplemented(insn, intr, "Extra load/store instructions, unprivileged");
-    else if (op == 0 && (op1 & 0b10010) == 0b00010 && (op2 & 0b1101) == 0b1101) unimplemented(insn, intr, "Extra load/store instructions, unprivileged");
-    else if (op == 1 && (op1 & 0b11001) != 0b10000)                             unimplemented(insn, intr, "Data-processing (immediate)");
+    else if (op == 0 && (op1 & 0b10010) != 0b00010 && (op2 & 0b1111) == 0b1011) decode_a_5_2_8(insn, intr);
+    else if (op == 0 && (op1 & 0b10010) != 0b00010 && (op2 & 0b1101) == 0b1101) decode_a_5_2_8(insn, intr);
+    else if (op == 0 && (op1 & 0b10010) == 0b00010 && (op2 & 0b1111) == 0b1011) decode_a_5_2_9(insn, intr);
+    else if (op == 0 && (op1 & 0b10010) == 0b00010 && (op2 & 0b1101) == 0b1101) decode_a_5_2_9(insn, intr);
+    else if (op == 1 && (op1 & 0b11001) != 0b10000)                             decode_a_5_2_3(insn, intr);
     else if (op == 1 && (op1 & 0b11111) == 0b10000)                             unimplemented(insn, intr, "MOV (immediate)");
     else if (op == 1 && (op1 & 0b11111) == 0b10100)                             unimplemented(insn, intr, "MOVT");
-    else if (op == 1 && (op1 & 0b11011) == 0b10010)                             unimplemented(insn, intr, "MSR (immediate)");
-    else unknown(insn, intr);
+    else if (op == 1 && (op1 & 0b11011) == 0b10010)                             decode_a_5_2_11(insn, intr);
+    else unknown(insn, intr, "Data-processing and miscellaneous instructions");
 }
 
 // Manual A5.3 - Load/store word and unsigned byte
@@ -706,7 +714,7 @@ static void decode_a_5_3(uint32_t insn, struct intr *intr) {
     else if (a == 1 && (op1 & 0b00101) == 0b00101 && (op1 & 0b10111) != 0b00111 && b == 0)                 unimplemented(insn, intr, "LDRB (register)");
     else if (a == 0 && (op1 & 0b10111) == 0b00111)                                                         unimplemented(insn, intr, "LDRBT");
     else if (a == 1 && (op1 & 0b10111) == 0b00111                               && b == 0)                 unimplemented(insn, intr, "LDRBT");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Load/store word and unsigned byte");
 }
 
 // Manual A5.4 - Media instructions
@@ -729,10 +737,10 @@ static void decode_a_5_4(uint32_t insn, struct intr *intr) {
     // 1111x | x10 |          |          |          | UBFX
     // 11111 | 111 |          |          | 1110     | UDF
     // 11111 | 111 |          |          | not 1110 | Undefined
-    if      ((op1 & 0b11100) == 0b00000)                                                             unimplemented(insn, intr, "Parallel addition and subtraction, signed");
-    else if ((op1 & 0b11100) == 0b00100)                                                             unimplemented(insn, intr, "Parallel addition and subtraction, unsigned");
-    else if ((op1 & 0b11000) == 0b01000)                                                             unimplemented(insn, intr, "Packing, unpacking, saturation, and reversal");
-    else if ((op1 & 0b11000) == 0b10000)                                                             unimplemented(insn, intr, "Signed multiply, signed and unsigned divide");
+    if      ((op1 & 0b11100) == 0b00000)                                                             decode_a_5_4_1(insn, intr);
+    else if ((op1 & 0b11100) == 0b00100)                                                             decode_a_5_4_2(insn, intr);
+    else if ((op1 & 0b11000) == 0b01000)                                                             decode_a_5_4_3(insn, intr);
+    else if ((op1 & 0b11000) == 0b10000)                                                             decode_a_5_4_4(insn, intr);
     else if ((op1 & 0b11111) == 0b11000 && (op2 & 0b111) == 0b000 && rd == 0b1111)                   unimplemented(insn, intr, "USAD8");
     else if ((op1 & 0b11111) == 0b11000 && (op2 & 0b111) == 0b000 && rd != 0b1111)                   unimplemented(insn, intr, "USADA8");
     else if ((op1 & 0b11110) == 0b11010 && (op2 & 0b011) == 0b010)                                   unimplemented(insn, intr, "SBFX");
@@ -740,8 +748,8 @@ static void decode_a_5_4(uint32_t insn, struct intr *intr) {
     else if ((op1 & 0b11110) == 0b11100 && (op2 & 0b011) == 0b000 && rn != 0b1111)                   unimplemented(insn, intr, "BFI");
     else if ((op1 & 0b11110) == 0b11110 && (op2 & 0b011) == 0b010)                                   unimplemented(insn, intr, "UBFX");
     else if ((op1 & 0b11111) == 0b11111 && (op2 & 0b111) == 0b111                 && cond == 0b1110) unimplemented(insn, intr, "UDF");
-    else if ((op1 & 0b11111) == 0b11111 && (op2 & 0b111) == 0b111                 && cond != 0b1110) undefined(insn, intr);
-    else unknown(insn, intr);
+    else if ((op1 & 0b11111) == 0b11111 && (op2 & 0b111) == 0b111                 && cond != 0b1110) undefined(insn, intr, "Media instructions");
+    else unknown(insn, intr, "Media instructions");
 }
 
 // Manual A5.5 - Branch, branch with link, and block data transfer
@@ -784,7 +792,7 @@ static void decode_a_5_5(uint32_t insn, struct intr *intr) {
     else if ((op & 0b100101) == 0b000101 && r == 1)                 unimplemented(insn, intr, "LDM (exception return)");
     else if ((op & 0b110000) == 0b100000)                           unimplemented(insn, intr, "B");
     else if ((op & 0b110000) == 0b110000)                           unimplemented(insn, intr, "BL, BLX (immediate)");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Branch, branch with link, and block data transfer");
 }
 
 // Manual A5.6 - Coprocessor instructions, and Supervisor Call
@@ -808,7 +816,7 @@ static void decode_a_5_6(uint32_t insn, struct intr *intr) {
     // 101x     | 00010x            |    |          | 64-bit transfers between ARM core and extension registers
     // 101x     | 10xxxx            | 0  |          | Floating-point data-processing instructions
     // 101x     | 10xxxx            | 1  |          | 8, 16, and 32-bit transfer between ARM core and extension registers
-    if      (                               (op1 & 0b111110) == 0b000000)                                                            undefined(insn, intr);
+    if      (                               (op1 & 0b111110) == 0b000000)                                                            undefined(insn, intr, "Coprocessor instructions, and Supervisor Call");
     else if (                               (op1 & 0b110000) == 0b110000)                                                            unimplemented(insn, intr, "SVC");
     else if ((coproc & 0b1110) != 0b1010 && (op1 & 0b100001) == 0b000000 && (op1 & 0b111011) != 0b000000)                            unimplemented(insn, intr, "STC, STC2");
     else if ((coproc & 0b1110) != 0b1010 && (op1 & 0b100001) == 0b000001 && (op1 & 0b111011) != 0b000001            && rn != 0b1111) unimplemented(insn, intr, "LDC, LDC2 (immediate)");
@@ -822,7 +830,7 @@ static void decode_a_5_6(uint32_t insn, struct intr *intr) {
     else if ((coproc & 0b1110) == 0b1010 && (op1 & 0b111110) == 0b000100)                                                            unimplemented(insn, intr, "64-bit transfers between ARM core and extension registers");
     else if ((coproc & 0b1110) == 0b1010 && (op1 & 0b110000) == 0b100000                                 && op == 0)                 unimplemented(insn, intr, "Floating-point data-processing instructions");
     else if ((coproc & 0b1110) == 0b1010 && (op1 & 0b110000) == 0b100000                                 && op == 1)                 unimplemented(insn, intr, "8, 16, and 32-bit transfer between ARM core and extension registers");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Coprocessor instructions, and Supervisor Call");
 }
 
 // Manual A5.7 - Unconditional instructions
@@ -843,7 +851,7 @@ static void decode_a_5_7(uint32_t insn, struct intr *intr) {
     // 1110xxxx              | 0  |          | CDP, CDP2
     // 1110xxx0              | 1  |          | MCR, MCR2
     // 1110xxx1              | 1  |          | MRC, MRC2
-    if      ((op1 & 0b10000000) == 0b00000000)                                                                unimplemented(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous instructions");
+    if      ((op1 & 0b10000000) == 0b00000000)                                                                decode_a_5_7_1(insn, intr);
     else if ((op1 & 0b11100101) == 0b10000100)                                                                unimplemented(insn, intr, "SRS, ARM");
     else if ((op1 & 0b11100101) == 0b10000001)                                                                unimplemented(insn, intr, "RFE");
     else if ((op1 & 0b11100000) == 0b10100000)                                                                unimplemented(insn, intr, "BL, BLX (immediate)");
@@ -855,7 +863,7 @@ static void decode_a_5_7(uint32_t insn, struct intr *intr) {
     else if ((op1 & 0b11110000) == 0b11100000                                     && op == 0)                 unimplemented(insn, intr, "CDP, CDP2");
     else if ((op1 & 0b11110001) == 0b11100000                                     && op == 1)                 unimplemented(insn, intr, "MCR, MCR2");
     else if ((op1 & 0b11110001) == 0b11100001                                     && op == 1)                 unimplemented(insn, intr, "MRC, MRC2");
-    else unknown(insn, intr);
+    else unknown(insn, intr, "Unconditional instructions");
 }
 
 // Manual A5.1 - ARM instruction set encoding
@@ -878,10 +886,10 @@ static void decode_a_5_1(uint32_t insn, struct intr *intr) {
     else if (cond != 0b1111 && (op1 & 0b110) == 0b100)            decode_a_5_5(insn, intr);
     else if (cond != 0b1111 && (op1 & 0b110) == 0b110)            decode_a_5_6(insn, intr);
     else if (cond == 0b1111)                                      decode_a_5_7(insn, intr);
-    else unknown(insn, intr);
+    else unknown(insn, intr, "ARM instruction set encoding");
 }
 
-static void decode_arm(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct hargs *hargs) {
+static void decode_arm(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct hargs *hargs __attribute__((unused))) {
     intr->insn_sz = 4;
 
     if (gaddr > mm->size - intr->insn_sz) fatal("Address 0x%08x out of guest memory range", gaddr);
@@ -890,7 +898,7 @@ static void decode_arm(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct h
     decode_a_5_1(insn, intr);
 }
 
-static void decode_thumb(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct hargs *hargs) {
+static void decode_thumb(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct hargs *hargs __attribute__((unused))) {
     intr->insn_sz = 4;
 
     if (gaddr > mm->size - intr->insn_sz) fatal("Address 0x%08x out of guest memory range", gaddr);

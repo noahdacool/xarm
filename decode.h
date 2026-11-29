@@ -7,6 +7,7 @@
 #define INTR_FLAGS_UNKNOWN       (1u << 3)
 #define INTR_FLAGS_UNDEFINED     (1u << 4)
 #define INTR_FLAGS_UNPREDICTABLE (1u << 5)
+#define INTR_FLAGS_IMPOSSIBLE    (1u << 6)
 
 // intermediate form
 struct intr {
