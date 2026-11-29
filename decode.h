@@ -53,6 +53,14 @@ enum intr_opkind {
     OPKIND_REG_SHIFTED_REG,
 };
 
+enum shft_type {
+    SHFT_LSL,
+    SHFT_LSR,
+    SHFT_ASR,
+    SHFT_ROR,
+    SHFT_RRX,
+};
+
 // intermediate form
 struct intr {
     gaddr_t gaddr;
@@ -70,9 +78,9 @@ struct intr {
     uint8_t srcn_reg;
     uint8_t accm_reg;
     uint8_t shft_reg;
-    uint8_t shft_imm;
+    uint8_t shft_amt;
     uint8_t shft_src;
-    uint8_t shft_type;
+    enum shft_type shft_type;
     uint32_t imm;
     uint32_t link;
 };
