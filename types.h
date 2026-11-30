@@ -1,6 +1,5 @@
 #pragma once
 #include <stdint.h>
-#include <stdlib.h>
 
 typedef uint8_t byte;
 typedef uint32_t gaddr_t; // guest address

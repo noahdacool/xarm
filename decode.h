@@ -18,6 +18,7 @@ enum intr_status {
     INTR_STATUS_UNDEFINED,
     INTR_STATUS_UNPREDICTABLE,
     INTR_STATUS_IMPOSSIBLE,
+    INTR_STATUS_ERROR,
 };
 
 enum intr_family {

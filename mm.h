@@ -1,5 +1,6 @@
 #pragma once
 #include "types.h"
+#include <stdlib.h>
 
 #define GUEST_SIZE  (256u << 20) // 256 MB
 #define MIN_SIZE    (32u  << 20) //  32 MB

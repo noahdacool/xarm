@@ -110,6 +110,10 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
             warning("Impossible instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_impossible++;
             break;
+        case INTR_STATUS_ERROR:
+            // warning is printed by the decoder
+            xlat->debug.ninsn_error++;
+            break;
         }
 
         x86_emit_code(xlat, &intr, cpu, hargs);
@@ -144,6 +148,8 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
         debug("  Instructions unknown: %zu", xlat->debug.ninsn_unknown);
         debug("  Instructions undefined: %zu", xlat->debug.ninsn_undefined);
         debug("  Instructions unpredictable: %zu", xlat->debug.ninsn_unpredictable);
+        debug("  Instructions impossible: %zu", xlat->debug.ninsn_impossible);
+        debug("  Instructions error: %zu", xlat->debug.ninsn_error);
         debug("  Instructions total: %zu", xlat->debug.ninsn_total);
         debug("  Instructions skipped: %zu", xlat->debug.ninsn_skipped);
     }

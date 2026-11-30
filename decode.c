@@ -943,7 +943,7 @@ static void decode_arm(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct h
 
     if (gaddr > mm->size - intr->insn_sz) {
         warning("Instruction address 0x%08x out of guest memory range", gaddr);
-        intr->flags |= INTR_FLAGS_RUNTIME_ERROR;
+        intr->status = INTR_STATUS_ERROR;
         return;
     }
     uint32_t insn = *(uint32_t *)(mm->base + gaddr);
@@ -959,7 +959,11 @@ static void decode_thumb(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct
     intr->insn_sz = 4;
     intr->flags |= INTR_FLAGS_THUMB;
 
-    if (gaddr > mm->size - intr->insn_sz) fatal("Address 0x%08x out of guest memory range", gaddr);
+    if (gaddr > mm->size - intr->insn_sz) {
+        warning("Instruction address 0x%08x out of guest memory range", gaddr);
+        intr->status = INTR_STATUS_ERROR;
+        return;
+    }
     uint32_t insn = *(uint32_t *)(mm->base + gaddr);
 
     unimplemented(insn, intr, "thumb");
