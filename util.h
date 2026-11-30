@@ -1,5 +1,6 @@
 #pragma once
 #include "types.h"
+#include <stdlib.h>
 
 __attribute__((format(printf, 1, 2)))
 void fatal(const char *format, ...);
@@ -9,6 +10,15 @@ void warning(const char *format, ...);
 
 __attribute__((format(printf, 1, 2)))
 void debug(const char *format, ...);
+
+enum color {
+    COLOR_DEFAULT,
+    COLOR_RED,
+    COLOR_GREEN,
+    COLOR_YELLOW,
+};
+
+void debug_color(enum color color);
 
 const char *format_bytes(char *buf, const byte *data, size_t nbytes);
 

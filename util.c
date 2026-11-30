@@ -35,6 +35,15 @@ void debug(const char *format, ...) {
     va_end(args);
 }
 
+void debug_color(enum color color) {
+    switch (color) {
+    case COLOR_DEFAULT: printf("\033[0m"); break;
+    case COLOR_RED:     printf("\033[0;31m"); break;
+    case COLOR_GREEN:   printf("\033[0;32m"); break;
+    case COLOR_YELLOW:  printf("\033[0;33m"); break;
+    }
+}
+
 const char *format_bytes(char *buf, const byte *data, size_t nbytes) {
     for (size_t i = 0; i < nbytes; i++) sprintf(buf + i * 3, "%02x ", data[i]);
     buf[nbytes * 3 - 1] = '\0'; // replace trailing space with null terminator

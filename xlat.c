@@ -138,6 +138,19 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
             continue;
         }
 
+        if (hargs->flags & HARGS_DEBUG) {
+            if (todo == elf->entry)
+            {
+                debug_color(COLOR_GREEN);
+                debug("Translating new run... (ENTRY)");
+                debug_color(COLOR_DEFAULT);
+            }
+            else
+            {
+                debug("Translating new run...");
+            }
+        }
+
         xlat_run(mm, cpu, xlat, todo, hargs);
     }
 
