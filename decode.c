@@ -100,6 +100,353 @@ static void impossible(uint32_t insn __attribute__((unused)), struct intr *intr,
     intr->name = name;
 }
 
+// Manual A8.8.1 - ADC (immediate)
+//   - ADC{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 0101 S Rn Rd imm12
+static void decode_a_8_8_1_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010101) {
+        impossible(insn, intr, "ADC (immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "ADC (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADC;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.2 - ADC (register)
+//   - ADC{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 0101 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_2_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000101 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "ADC (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "ADC (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADC;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.3 - ADC (register-shifted register)
+//   - ADC{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 0101 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_3_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000101 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "ADC (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "ADC (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "ADC (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADC;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.9 - ADD (SP plus immediate)
+//   - ADD{S}<c> <Rd>, SP, #<const>
+//   - cond 00 1 0100 S 1101 Rd imm12
+static void decode_a_8_8_9_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010100 || bits(insn, 19, 16) != 0b1101) {
+        impossible(insn, intr, "ADD (SP plus immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "ADD (SP plus immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADD;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = CPU_REG_SP;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.11 - ADD (SP plus register, ARM)
+//   - ADD{S}<c> <Rd>, SP, <Rm>{, <shift>}
+//   - cond 00 0 0100 S 1101 Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_11_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000100 || bits(insn, 19, 16) != 0b1101 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "ADD (SP plus register, ARM)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "ADD (SP plus register, ARM)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADD;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = CPU_REG_SP;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.5 - ADD (immediate, ARM)
+//   - ADD{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 0100 S Rn Rd imm12
+static void decode_a_8_8_5_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010100) {
+        impossible(insn, intr, "ADD (immediate, ARM)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rn == CPU_REG_PC && !s) {
+        impossible(insn, intr, "ADD (immediate, ARM)");
+        return;
+    }
+
+    if (rn == CPU_REG_SP) {
+        decode_a_8_8_9_a1(insn, intr);
+        return;
+    }
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "ADD (immediate, ARM)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADD;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.7 - ADD (register, ARM)
+//   - ADD{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 0100 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_7_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000100 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "ADD (register, ARM)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    if (rn == CPU_REG_SP) {
+        decode_a_8_8_11_a1(insn, intr);
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "ADD (register, ARM)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADD;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.8 - ADD (register-shifted register)
+//   - ADD{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 0100 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_8_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000100 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "ADD (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "ADD (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "ADD (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADD;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.12 - ADR A1
+//   - ADR<c> <Rd>, <label>
+//   - cond 0010 1000 1111 Rd imm12
+static void decode_a_8_8_12_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 16) != 0b001010001111) {
+        impossible(insn, intr, "ADR A1");
+        return;
+    }
+
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    intr->name      = "ADR A1";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ADD;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = CPU_REG_PC;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.12 - ADR A2
+//   - ADR<c> <Rd>, <label>
+//   - cond 0010 0100 1111 Rd imm12
+static void decode_a_8_8_12_a2(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 16) != 0b001001001111) {
+        impossible(insn, intr, "ADR A2");
+        return;
+    }
+
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    intr->name      = "ADR A2";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SUB;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = CPU_REG_PC;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
 // Manual A8.8.13 - AND (immediate)
 //   - AND{S}<c> <Rd>, <Rn>, #<const>
 //   - cond 00 1 0000 S Rn Rd imm12
@@ -210,11 +557,617 @@ static void decode_a_8_8_15_a1(uint32_t insn, struct intr *intr) {
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.16 - ASR (immediate)
+//   - ASR{S}<c> <Rd>, <Rm>, #<imm>
+//   - cond 00 0 1101 S 0000 Rd imm5 100 Rm
+static void decode_a_8_8_16_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 6, 4) != 0b100) {
+        impossible(insn, intr, "ASR (immediate)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(0b10, &amt);
+
+    intr->name      = "ASR (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.17 - ASR (register)
+//   - ASR{S}<c> <Rd>, <Rn>, <Rm>
+//   - cond 00 0 1101 S 0000 Rd Rm 0101 Rn
+static void decode_a_8_8_17_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 7, 4) != 0b0101) {
+        impossible(insn, intr, "ASR (register)");
+        return;
+    }
+
+    uint32_t s  = bit (insn, 20);
+    uint32_t rd = bits(insn, 15, 12);
+    uint32_t rm = bits(insn, 11,  8);
+    uint32_t rn = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC) {
+        unpredictable(insn, intr, "ASR (register)");
+        return;
+    }
+
+    intr->name      = "ASR (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rn;
+    intr->shft_reg  = rm;
+    intr->shft_type = SHFT_ASR;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.21 - BIC (immediate)
+//   - BIC{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 1110 S Rn Rd imm12
+static void decode_a_8_8_21_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0011110) {
+        impossible(insn, intr, "BIC (immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "BIC (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_BIC;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                       intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC)        intr->flags |= INTR_FLAGS_WRITE_PC;
+    if (bits(imm12, 11, 8) != 0) intr->flags |= INTR_FLAGS_IMM_CARRY;
+}
+
+// Manual A8.8.22 - BIC (register)
+//   - BIC{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 1110 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_22_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001110 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "BIC (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "BIC (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_BIC;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.23 - BIC (register-shifted register)
+//   - BIC{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 1110 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_23_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001110 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "BIC (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "BIC (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "BIC (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_BIC;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.34 - CMN (immediate)
+//   - CMN<c> <Rn>, #<const>
+//   - cond 00 1 1011 1 Rn 0000 imm12
+static void decode_a_8_8_34_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00110111 || bits(insn, 15, 12) != 0b0000) {
+        impossible(insn, intr, "CMN (immediate)");
+        return;
+    }
+
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    intr->name      = "CMN (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_CMN;
+    intr->opkind    = OPKIND_IMM;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.35 - CMN (register)
+//   - CMN<c> <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 1011 1 Rn 0000 imm5 type(2) 0 Rm
+static void decode_a_8_8_35_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00010111 || bits(insn, 15, 12) != 0b0000 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "CMN (register)");
+        return;
+    }
+
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "CMN (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_CMN;
+    intr->opkind    = OPKIND_REG;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.36 - CMN (register-shifted register)
+//   - CMN<c> <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 1011 1 Rn 0000 Rs 0 type(2) 1 Rm
+static void decode_a_8_8_36_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00010111 || bits(insn, 15, 12) != 0b0000 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "CMN (register-shifted register)");
+        return;
+    }
+
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "CMN (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "CMN (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_CMN;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.37 - CMP (immediate)
+//   - CMP<c> <Rn>, #<const>
+//   - cond 00 1 1010 1 Rn 0000 imm12
+static void decode_a_8_8_37_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00110101 || bits(insn, 15, 12) != 0b0000) {
+        impossible(insn, intr, "CMP (immediate)");
+        return;
+    }
+
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    intr->name      = "CMP (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_CMP;
+    intr->opkind    = OPKIND_IMM;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.38 - CMP (register)
+//   - CMP<c> <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 1010 1 Rn 0000 imm5 type(2) 0 Rm
+static void decode_a_8_8_38_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00010101 || bits(insn, 15, 12) != 0b0000 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "CMP (register)");
+        return;
+    }
+
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "CMP (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_CMP;
+    intr->opkind    = OPKIND_REG;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.39 - CMP (register-shifted register)
+//   - CMP<c> <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 1010 1 Rn 0000 Rs 0 type(2) 1 Rm
+static void decode_a_8_8_39_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00010101 || bits(insn, 15, 12) != 0b0000 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "CMP (register-shifted register)");
+        return;
+    }
+
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "CMP (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "CMP (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_CMP;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.46 - EOR (immediate)
+//   - EOR{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 0001 S Rn Rd imm12
+static void decode_a_8_8_46_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010001) {
+        impossible(insn, intr, "EOR (immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "EOR (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_EOR;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                       intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC)        intr->flags |= INTR_FLAGS_WRITE_PC;
+    if (bits(imm12, 11, 8) != 0) intr->flags |= INTR_FLAGS_IMM_CARRY;
+}
+
+// Manual A8.8.47 - EOR (register)
+//   - EOR{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 0001 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_47_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000001 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "EOR (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "EOR (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_EOR;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.48 - EOR (register-shifted register)
+//   - EOR{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 0001 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_48_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000001 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "EOR (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "EOR (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "EOR (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_EOR;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.94 - LSL (immediate)
+//   - LSL{S}<c> <Rd>, <Rm>, #<imm5>
+//   - cond 00 0 1101 S 0000 Rd imm5 000 Rm
+static void decode_a_8_8_94_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 6, 4) != 0b000) {
+        impossible(insn, intr, "LSL (immediate)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (imm5 == 0b00000) {
+        impossible(insn, intr, "LSL (immediate)");
+        return;
+    }
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(0b00, &amt);
+
+    intr->name      = "LSL (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.95 - LSL (register)
+//   - LSL{S}<c> <Rd>, <Rn>, <Rm>
+//   - cond 00 0 1101 S 0000 Rd Rm 0001 Rn
+static void decode_a_8_8_95_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 7, 4) != 0b0001) {
+        impossible(insn, intr, "LSL (register)");
+        return;
+    }
+
+    uint32_t s  = bit (insn, 20);
+    uint32_t rd = bits(insn, 15, 12);
+    uint32_t rm = bits(insn, 11,  8);
+    uint32_t rn = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC) {
+        unpredictable(insn, intr, "LSL (register)");
+        return;
+    }
+
+    intr->name      = "LSL (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rn;
+    intr->shft_reg  = rm;
+    intr->shft_type = SHFT_LSL;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.96 - LSR (immediate)
+//   - LSR{S}<c> <Rd>, <Rm>, #<imm>
+//   - cond 00 0 1101 S 0000 Rd imm5 010 Rm
+static void decode_a_8_8_96_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 6, 4) != 0b010) {
+        impossible(insn, intr, "LSR (immediate)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(0b01, &amt);
+
+    intr->name      = "LSR (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.97 - LSR (register)
+//   - LSR{S}<c> <Rd>, <Rn>, <Rm>
+//   - cond 00 0 1101 S 0000 Rd Rm 0011 Rn
+static void decode_a_8_8_97_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 7, 4) != 0b0011) {
+        impossible(insn, intr, "LSR (register)");
+        return;
+    }
+
+    uint32_t s  = bit (insn, 20);
+    uint32_t rd = bits(insn, 15, 12);
+    uint32_t rm = bits(insn, 11,  8);
+    uint32_t rn = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC) {
+        unpredictable(insn, intr, "LSR (register)");
+        return;
+    }
+
+    intr->name      = "LSR (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rn;
+    intr->shft_reg  = rm;
+    intr->shft_type = SHFT_LSR;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
 // Manual A8.8.102 - MOV (immediate) A1
 //   - MOV{S}<c> <Rd>, #<const>
 //   - cond 00 1 1101 S 0000 Rd imm12
 static void decode_a_8_8_102_a1(uint32_t insn, struct intr *intr) {
-    if (bits(insn, 27, 21) != 0b0011101) {
+    if (bits(insn, 27, 21) != 0b0011101 || bits(insn, 19, 16) != 0b0000) {
         impossible(insn, intr, "MOV (immediate) A1");
         return;
     }
@@ -295,6 +1248,219 @@ static void decode_a_8_8_104_a1(uint32_t insn, struct intr *intr) {
     if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
+// Manual A8.8.115 - MVN (immediate)
+//   - MVN{S}<c> <Rd>, #<const>
+//   - cond 00 1 1111 S 0000 Rd imm12
+static void decode_a_8_8_115_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0011111 || bits(insn, 19, 16) != 0b0000) {
+        impossible(insn, intr, "MVN (immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "MVN (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MVN;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                       intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC)        intr->flags |= INTR_FLAGS_WRITE_PC;
+    if (bits(imm12, 11, 8) != 0) intr->flags |= INTR_FLAGS_IMM_CARRY;
+}
+
+// Manual A8.8.116 - MVN (register)
+//   - MVN{S}<c> <Rd>, <Rm>{, <shift>}
+//   - cond 00 0 1111 S 0000 Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_116_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001111 || bits(insn, 19, 16) != 0b0000 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "MVN (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "MVN (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MVN;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.117 - MVN (register-shifted register)
+//   - MVN{S}<c> <Rd>, <Rm>, <type> <Rs>
+//   - cond 00 0 1111 S 0000 Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_117_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001111 || bits(insn, 19, 16) != 0b0000 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "MVN (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "MVN (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "MVN (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MVN;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.122 - ORR (immediate)
+//   - ORR{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 1100 S Rn Rd imm12
+static void decode_a_8_8_122_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0011100) {
+        impossible(insn, intr, "ORR (immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "ORR (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ORR;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                       intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC)        intr->flags |= INTR_FLAGS_WRITE_PC;
+    if (bits(imm12, 11, 8) != 0) intr->flags |= INTR_FLAGS_IMM_CARRY;
+}
+
+// Manual A8.8.123 - ORR (register)
+//   - ORR{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 1100 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_123_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001100 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "ORR (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "ORR (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ORR;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.124 - ORR (register-shifted register)
+//   - ORR{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 1100 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_124_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001100 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "ORR (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "ORR (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "ORR (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_ORR;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
 // Manual A8.8.133 - PUSH A1
 //   - PUSH<c> <registers>
 //   - cond 100100 1 0 1101 register_list(16)
@@ -320,6 +1486,806 @@ static void decode_a_8_8_133_a1(uint32_t insn, struct intr *intr) {
     intr->flags |= INTR_FLAGS_WRITEBACK;
 }
 
+// Manual A8.8.149 - ROR (immediate)
+//   - ROR{S}<c> <Rd>, <Rm>, #<imm>
+//   - cond 00 0 1101 S 0000 Rd imm5 110 Rm
+static void decode_a_8_8_149_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 6, 4) != 0b110) {
+        impossible(insn, intr, "ROR (immediate)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (imm5 == 0b00000) {
+        impossible(insn, intr, "ROR (immediate)");
+        return;
+    }
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(0b11, &amt);
+
+    intr->name      = "ROR (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.150 - ROR (register)
+//   - ROR{S}<c> <Rd>, <Rn>, <Rm>
+//   - cond 00 0 1101 S 0000 Rd Rm 0111 Rn
+static void decode_a_8_8_150_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 7, 4) != 0b0111) {
+        impossible(insn, intr, "ROR (register)");
+        return;
+    }
+
+    uint32_t s  = bit (insn, 20);
+    uint32_t rd = bits(insn, 15, 12);
+    uint32_t rm = bits(insn, 11,  8);
+    uint32_t rn = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC) {
+        unpredictable(insn, intr, "ROR (register)");
+        return;
+    }
+
+    intr->name      = "ROR (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rn;
+    intr->shft_reg  = rm;
+    intr->shft_type = SHFT_ROR;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.151 - RRX
+//   - RRX{S}<c> <Rd>, <Rm>
+//   - cond 00 0 1101 S 0000 Rd 0000 0110 Rm
+static void decode_a_8_8_151_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0001101 || bits(insn, 19, 16) != 0b0000 || bits(insn, 11, 4) != 0b00000110) {
+        impossible(insn, intr, "RRX");
+        return;
+    }
+
+    uint32_t s  = bit (insn, 20);
+    uint32_t rd = bits(insn, 15, 12);
+    uint32_t rm = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "RRX";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOV;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->shft_amt  = 1;
+    intr->shft_type = SHFT_RRX;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.152 - RSB (immediate)
+//   - RSB{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 0011 S Rn Rd imm12
+static void decode_a_8_8_152_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010011) {
+        impossible(insn, intr, "RSB (immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "RSB (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_RSB;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.153 - RSB (register)
+//   - RSB{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 0011 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_153_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000011 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "RSB (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "RSB (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_RSB;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.154 - RSB (register-shifted register)
+//   - RSB{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 0011 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_154_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000011 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "RSB (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "RSB (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "RSB (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_RSB;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.155 - RSC (immediate)
+//   - RSC{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 0111 S Rn Rd imm12
+static void decode_a_8_8_155_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010111) {
+        impossible(insn, intr, "RSC (immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "RSC (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_RSC;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.156 - RSC (register)
+//   - RSC{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 0111 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_156_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000111 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "RSC (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "RSC (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_RSC;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.157 - RSC (register-shifted register)
+//   - RSC{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 0111 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_157_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000111 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "RSC (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "RSC (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "RSC (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_RSC;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.161 - SBC (immediate)
+//   - SBC{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 0110 S Rn Rd imm12
+static void decode_a_8_8_161_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010110) {
+        impossible(insn, intr, "SBC (immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "SBC (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SBC;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.162 - SBC (register)
+//   - SBC{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 0110 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_162_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000110 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "SBC (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "SBC (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SBC;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.163 - SBC (register-shifted register)
+//   - SBC{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 0110 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_163_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000110 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "SBC (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "SBC (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "SBC (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SBC;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.225 - SUB (SP minus immediate)
+//   - SUB{S}<c> <Rd>, SP, #<const>
+//   - cond 00 1 0010 S 1101 Rd imm12
+static void decode_a_8_8_225_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010010 || bits(insn, 19, 16) != 0b1101) {
+        impossible(insn, intr, "SUB (SP minus immediate)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "SUB (SP minus immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SUB;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = CPU_REG_SP;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.226 - SUB (SP minus register)
+//   - SUB{S}<c> <Rd>, SP, <Rm>{, <shift>}
+//   - cond 00 0 0010 S 1101 Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_226_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000010 || bits(insn, 19, 16) != 0b1101 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "SUB (SP minus register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "SUB (SP minus register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SUB;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = CPU_REG_SP;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.222 - SUB (immediate, ARM)
+//   - SUB{S}<c> <Rd>, <Rn>, #<const>
+//   - cond 00 1 0010 S Rn Rd imm12
+static void decode_a_8_8_222_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0010010) {
+        impossible(insn, intr, "SUB (immediate, ARM)");
+        return;
+    }
+
+    uint32_t s     = bit (insn, 20);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rn == CPU_REG_PC && !s) {
+        impossible(insn, intr, "SUB (immediate, ARM)");
+        return;
+    }
+
+    if (rn == CPU_REG_SP) {
+        decode_a_8_8_225_a1(insn, intr);
+        return;
+    }
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    intr->name      = "SUB (immediate, ARM)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SUB;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.223 - SUB (register)
+//   - SUB{S}<c> <Rd>, <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 0010 S Rn Rd imm5 type(2) 0 Rm
+static void decode_a_8_8_223_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000010 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "SUB (register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC && s) {
+        unimplemented(insn, intr, "SUBS PC, LR and related instructions");
+        return;
+    }
+
+    if (rn == CPU_REG_SP) {
+        decode_a_8_8_226_a1(insn, intr);
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "SUB (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SUB;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.224 - SUB (register-shifted register)
+//   - SUB{S}<c> <Rd>, <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 0010 S Rn Rd Rs 0 type(2) 1 Rm
+static void decode_a_8_8_224_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000010 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "SUB (register-shifted register)");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rd   = bits(insn, 15, 12);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "SUB (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "SUB (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_SUB;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.237 - TEQ (immediate)
+//   - TEQ<c> <Rn>, #<const>
+//   - cond 00 1 1001 1 Rn 0000 imm12
+static void decode_a_8_8_237_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00110011 || bits(insn, 15, 12) != 0b0000) {
+        impossible(insn, intr, "TEQ (immediate)");
+        return;
+    }
+
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    intr->name      = "TEQ (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_TEQ;
+    intr->opkind    = OPKIND_IMM;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (bits(imm12, 11, 8) != 0) intr->flags |= INTR_FLAGS_IMM_CARRY;
+}
+
+// Manual A8.8.238 - TEQ (register)
+//   - TEQ<c> <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 1001 1 Rn 0000 imm5 type(2) 0 Rm
+static void decode_a_8_8_238_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00010011 || bits(insn, 15, 12) != 0b0000 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "TEQ (register)");
+        return;
+    }
+
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "TEQ (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_TEQ;
+    intr->opkind    = OPKIND_REG;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.239 - TEQ (register-shifted register)
+//   - TEQ<c> <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 1001 1 Rn 0000 Rs 0 type(2) 1 Rm
+static void decode_a_8_8_239_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00010011 || bits(insn, 15, 12) != 0b0000 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "TEQ (register-shifted register)");
+        return;
+    }
+
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "TEQ (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "TEQ (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_TEQ;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.240 - TST (immediate)
+//   - TST<c> <Rn>, #<const>
+//   - cond 00 1 1000 1 Rn 0000 imm12
+static void decode_a_8_8_240_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00110001 || bits(insn, 15, 12) != 0b0000) {
+        impossible(insn, intr, "TST (immediate)");
+        return;
+    }
+
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    intr->name      = "TST (immediate)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_TST;
+    intr->opkind    = OPKIND_IMM;
+    intr->srcn_reg  = rn;
+    intr->imm       = arm_expand_imm(imm12);
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+    if (bits(imm12, 11, 8) != 0) intr->flags |= INTR_FLAGS_IMM_CARRY;
+}
+
+// Manual A8.8.241 - TST (register)
+//   - TST<c> <Rn>, <Rm>{, <shift>}
+//   - cond 00 0 1000 1 Rn 0000 imm5 type(2) 0 Rm
+static void decode_a_8_8_241_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00010001 || bits(insn, 15, 12) != 0b0000 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "TST (register)");
+        return;
+    }
+
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "TST (register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_TST;
+    intr->opkind    = OPKIND_REG;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.242 - TST (register-shifted register)
+//   - TST<c> <Rn>, <Rm>, <type> <Rs>
+//   - cond 00 0 1000 1 Rn 0000 Rs 0 type(2) 1 Rm
+static void decode_a_8_8_242_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00010001 || bits(insn, 15, 12) != 0b0000 || bit(insn, 7) != 0 || bit(insn, 4) != 1) {
+        impossible(insn, intr, "TST (register-shifted register)");
+        return;
+    }
+
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rs   = bits(insn, 11,  8);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        rs == CPU_REG_PC) {
+        unpredictable(insn, intr, "TST (register-shifted register)");
+        return;
+    }
+
+    enum shft_type shft_type = decode_reg_shift(&type);
+
+    intr->name      = "TST (register-shifted register)";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_TST;
+    intr->opkind    = OPKIND_REG_SHIFTED_REG;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_reg  = rs;
+    intr->shft_type = shft_type;
+
+    intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
 // Manual A5.2.1 - Data-processing (register)
 //   - cond 000 op(5) xxxx xxxx imm5 op2(2) 0 xxxx
 static void decode_a_5_2_1(uint32_t insn, struct intr *intr) {
@@ -331,27 +2297,27 @@ static void decode_a_5_2_1(uint32_t insn, struct intr *intr) {
     uint32_t imm5 = bits(insn, 11,  7);
     uint32_t op2  = bits(insn,  6,  5);
     if      (BC(op, 0000x))                                   decode_a_8_8_14_a1(insn, intr);
-    else if (BC(op, 0001x))                                   unimplemented(insn, intr, "EOR (register)");
-    else if (BC(op, 0010x))                                   unimplemented(insn, intr, "SUB (register)");
-    else if (BC(op, 0011x))                                   unimplemented(insn, intr, "RSB (register)");
-    else if (BC(op, 0100x))                                   unimplemented(insn, intr, "ADD (register)");
-    else if (BC(op, 0101x))                                   unimplemented(insn, intr, "ADC (register)");
-    else if (BC(op, 0110x))                                   unimplemented(insn, intr, "SBC (register)");
-    else if (BC(op, 0111x))                                   unimplemented(insn, intr, "RSC (register)");
+    else if (BC(op, 0001x))                                   decode_a_8_8_47_a1(insn, intr);
+    else if (BC(op, 0010x))                                   decode_a_8_8_223_a1(insn, intr);
+    else if (BC(op, 0011x))                                   decode_a_8_8_153_a1(insn, intr);
+    else if (BC(op, 0100x))                                   decode_a_8_8_7_a1(insn, intr);
+    else if (BC(op, 0101x))                                   decode_a_8_8_2_a1(insn, intr);
+    else if (BC(op, 0110x))                                   decode_a_8_8_162_a1(insn, intr);
+    else if (BC(op, 0111x))                                   decode_a_8_8_156_a1(insn, intr);
     else if (BC(op, 10xx0))                                   impossible(insn, intr, "Data-processing and miscellaneous instructions");
-    else if (BC(op, 10001))                                   unimplemented(insn, intr, "TST (register)");
-    else if (BC(op, 10011))                                   unimplemented(insn, intr, "TEQ (register)");
-    else if (BC(op, 10101))                                   unimplemented(insn, intr, "CMP (register)");
-    else if (BC(op, 10111))                                   unimplemented(insn, intr, "CMN (register)");
-    else if (BC(op, 1100x))                                   unimplemented(insn, intr, "ORR (register)");
+    else if (BC(op, 10001))                                   decode_a_8_8_241_a1(insn, intr);
+    else if (BC(op, 10011))                                   decode_a_8_8_238_a1(insn, intr);
+    else if (BC(op, 10101))                                   decode_a_8_8_38_a1(insn, intr);
+    else if (BC(op, 10111))                                   decode_a_8_8_35_a1(insn, intr);
+    else if (BC(op, 1100x))                                   decode_a_8_8_123_a1(insn, intr);
     else if (BC(op, 1101x) && op2 == 0b00 && imm5 == 0b00000) decode_a_8_8_104_a1(insn, intr);
-    else if (BC(op, 1101x) && op2 == 0b00 && imm5 != 0b00000) unimplemented(insn, intr, "LSL (immediate)");
-    else if (BC(op, 1101x) && op2 == 0b01)                    unimplemented(insn, intr, "LSR (immediate)");
-    else if (BC(op, 1101x) && op2 == 0b10)                    unimplemented(insn, intr, "ASR (immediate)");
-    else if (BC(op, 1101x) && op2 == 0b11 && imm5 == 0b00000) unimplemented(insn, intr, "RRX");
-    else if (BC(op, 1101x) && op2 == 0b11 && imm5 != 0b00000) unimplemented(insn, intr, "ROR (immediate)");
-    else if (BC(op, 1110x))                                   unimplemented(insn, intr, "BIC (register)");
-    else if (BC(op, 1111x))                                   unimplemented(insn, intr, "MVN (register)");
+    else if (BC(op, 1101x) && op2 == 0b00 && imm5 != 0b00000) decode_a_8_8_94_a1(insn, intr);
+    else if (BC(op, 1101x) && op2 == 0b01)                    decode_a_8_8_96_a1(insn, intr);
+    else if (BC(op, 1101x) && op2 == 0b10)                    decode_a_8_8_16_a1(insn, intr);
+    else if (BC(op, 1101x) && op2 == 0b11 && imm5 == 0b00000) decode_a_8_8_151_a1(insn, intr);
+    else if (BC(op, 1101x) && op2 == 0b11 && imm5 != 0b00000) decode_a_8_8_149_a1(insn, intr);
+    else if (BC(op, 1110x))                                   decode_a_8_8_22_a1(insn, intr);
+    else if (BC(op, 1111x))                                   decode_a_8_8_116_a1(insn, intr);
     else unknown(insn, intr, "Data-processing (register)");
 }
 
@@ -365,25 +2331,25 @@ static void decode_a_5_2_2(uint32_t insn, struct intr *intr) {
     uint32_t op1 = bits(insn, 24, 20);
     uint32_t op2 = bits(insn,  6,  5);
     if      (BC(op1, 0000x))                decode_a_8_8_15_a1(insn, intr);
-    else if (BC(op1, 0001x))                unimplemented(insn, intr, "EOR (register-shifted register)");
-    else if (BC(op1, 0010x))                unimplemented(insn, intr, "SUB (register-shifted register)");
-    else if (BC(op1, 0011x))                unimplemented(insn, intr, "RSB (register-shifted register)");
-    else if (BC(op1, 0100x))                unimplemented(insn, intr, "ADD (register-shifted register)");
-    else if (BC(op1, 0101x))                unimplemented(insn, intr, "ADC (register-shifted register)");
-    else if (BC(op1, 0110x))                unimplemented(insn, intr, "SBC (register-shifted register)");
-    else if (BC(op1, 0111x))                unimplemented(insn, intr, "RSC (register-shifted register)");
+    else if (BC(op1, 0001x))                decode_a_8_8_48_a1(insn, intr);
+    else if (BC(op1, 0010x))                decode_a_8_8_224_a1(insn, intr);
+    else if (BC(op1, 0011x))                decode_a_8_8_154_a1(insn, intr);
+    else if (BC(op1, 0100x))                decode_a_8_8_8_a1(insn, intr);
+    else if (BC(op1, 0101x))                decode_a_8_8_3_a1(insn, intr);
+    else if (BC(op1, 0110x))                decode_a_8_8_163_a1(insn, intr);
+    else if (BC(op1, 0111x))                decode_a_8_8_157_a1(insn, intr);
     else if (BC(op1, 10xx0))                impossible(insn, intr, "Data-processing and miscellaneous instructions");
-    else if (BC(op1, 10001))                unimplemented(insn, intr, "TST (register-shifted register)");
-    else if (BC(op1, 10011))                unimplemented(insn, intr, "TEQ (register-shifted register)");
-    else if (BC(op1, 10101))                unimplemented(insn, intr, "CMP (register-shifted register)");
-    else if (BC(op1, 10111))                unimplemented(insn, intr, "CMN (register-shifted register)");
-    else if (BC(op1, 1100x))                unimplemented(insn, intr, "ORR (register-shifted register)");
-    else if (BC(op1, 1101x) && op2 == 0b00) unimplemented(insn, intr, "LSL (register)");
-    else if (BC(op1, 1101x) && op2 == 0b01) unimplemented(insn, intr, "LSR (register)");
-    else if (BC(op1, 1101x) && op2 == 0b10) unimplemented(insn, intr, "ASR (register)");
-    else if (BC(op1, 1101x) && op2 == 0b11) unimplemented(insn, intr, "ROR (register)");
-    else if (BC(op1, 1110x))                unimplemented(insn, intr, "BIC (register-shifted register)");
-    else if (BC(op1, 1111x))                unimplemented(insn, intr, "MVN (register-shifted register)");
+    else if (BC(op1, 10001))                decode_a_8_8_242_a1(insn, intr);
+    else if (BC(op1, 10011))                decode_a_8_8_239_a1(insn, intr);
+    else if (BC(op1, 10101))                decode_a_8_8_39_a1(insn, intr);
+    else if (BC(op1, 10111))                decode_a_8_8_36_a1(insn, intr);
+    else if (BC(op1, 1100x))                decode_a_8_8_124_a1(insn, intr);
+    else if (BC(op1, 1101x) && op2 == 0b00) decode_a_8_8_95_a1(insn, intr);
+    else if (BC(op1, 1101x) && op2 == 0b01) decode_a_8_8_97_a1(insn, intr);
+    else if (BC(op1, 1101x) && op2 == 0b10) decode_a_8_8_17_a1(insn, intr);
+    else if (BC(op1, 1101x) && op2 == 0b11) decode_a_8_8_150_a1(insn, intr);
+    else if (BC(op1, 1110x))                decode_a_8_8_23_a1(insn, intr);
+    else if (BC(op1, 1111x))                decode_a_8_8_117_a1(insn, intr);
     else unknown(insn, intr, "Data-processing (register-shifted register)");
 }
 
@@ -397,24 +2363,24 @@ static void decode_a_5_2_3(uint32_t insn, struct intr *intr) {
     uint32_t op = bits(insn, 24, 20);
     uint32_t rn = bits(insn, 19, 16);
     if      (BC(op, 0000x))                 decode_a_8_8_13_a1(insn, intr);
-    else if (BC(op, 0001x))                 unimplemented(insn, intr, "EOR (immediate)");
-    else if (BC(op, 0010x) && rn != 0b1111) unimplemented(insn, intr, "SUB (immediate)");
-    else if (BC(op, 0010x) && rn == 0b1111) unimplemented(insn, intr, "ADR");
-    else if (BC(op, 0011x))                 unimplemented(insn, intr, "RSB (immediate)");
-    else if (BC(op, 0100x) && rn != 0b1111) unimplemented(insn, intr, "ADD (immediate)");
-    else if (BC(op, 0100x) && rn == 0b1111) unimplemented(insn, intr, "ADR");
-    else if (BC(op, 0101x))                 unimplemented(insn, intr, "ADC (immediate)");
-    else if (BC(op, 0110x))                 unimplemented(insn, intr, "SBC (immediate)");
-    else if (BC(op, 0111x))                 unimplemented(insn, intr, "RSC (immediate)");
+    else if (BC(op, 0001x))                 decode_a_8_8_46_a1(insn, intr);
+    else if (BC(op, 0010x) && rn != 0b1111) decode_a_8_8_222_a1(insn, intr);
+    else if (BC(op, 0010x) && rn == 0b1111) decode_a_8_8_12_a2(insn, intr);
+    else if (BC(op, 0011x))                 decode_a_8_8_152_a1(insn, intr);
+    else if (BC(op, 0100x) && rn != 0b1111) decode_a_8_8_5_a1(insn, intr);
+    else if (BC(op, 0100x) && rn == 0b1111) decode_a_8_8_12_a1(insn, intr);
+    else if (BC(op, 0101x))                 decode_a_8_8_1_a1(insn, intr);
+    else if (BC(op, 0110x))                 decode_a_8_8_161_a1(insn, intr);
+    else if (BC(op, 0111x))                 decode_a_8_8_155_a1(insn, intr);
     else if (BC(op, 10xx0))                 impossible(insn, intr, "Data-processing and miscellaneous instructions");
-    else if (BC(op, 10001))                 unimplemented(insn, intr, "TST (immediate)");
-    else if (BC(op, 10011))                 unimplemented(insn, intr, "TEQ (immediate)");
-    else if (BC(op, 10101))                 unimplemented(insn, intr, "CMP (immediate)");
-    else if (BC(op, 10111))                 unimplemented(insn, intr, "CMN (immediate)");
-    else if (BC(op, 1100x))                 unimplemented(insn, intr, "ORR (immediate)");
+    else if (BC(op, 10001))                 decode_a_8_8_240_a1(insn, intr);
+    else if (BC(op, 10011))                 decode_a_8_8_237_a1(insn, intr);
+    else if (BC(op, 10101))                 decode_a_8_8_37_a1(insn, intr);
+    else if (BC(op, 10111))                 decode_a_8_8_34_a1(insn, intr);
+    else if (BC(op, 1100x))                 decode_a_8_8_122_a1(insn, intr);
     else if (BC(op, 1101x))                 decode_a_8_8_102_a1(insn, intr);
-    else if (BC(op, 1110x))                 unimplemented(insn, intr, "BIC (immediate)");
-    else if (BC(op, 1111x))                 unimplemented(insn, intr, "MVN (immediate)");
+    else if (BC(op, 1110x))                 decode_a_8_8_21_a1(insn, intr);
+    else if (BC(op, 1111x))                 decode_a_8_8_115_a1(insn, intr);
     else unknown(insn, intr, "Data-processing (immediate)");
 }
 

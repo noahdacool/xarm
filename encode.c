@@ -50,11 +50,13 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
 
     switch (intr->opcode) {
     case DATAPROC_AND:
-        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->dest_reg]);
+        x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_and_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
     case DATAPROC_MOV:
-        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='DATAPROC', name='%s'", intr->gaddr, intr->name);
@@ -69,8 +71,6 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);
         x86_emit_mov_m8_r(xlat, &cpu->apsr_c, X86_REG_ECX);
     }
-
-    x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
 
     if (hargs->flags & HARGS_DEBUG) debug("Encoded instruction: gmeta=0x%08x, family='DATAPROC', name='%s'", intr->gaddr, intr->name);
 }
