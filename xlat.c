@@ -168,8 +168,26 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
     }
 }
 
-struct xlat *xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs) {
+__attribute__((noreturn))
+void xlat_execute(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs) {
+    byte *entry = NULL;
+    xlat_get_amap(xlat, elf->entry, &entry);
+    if (!entry) fatal("Failed to find translated entry point for gaddr=0x%08x", elf->entry);
+    if (hargs->flags & HARGS_DEBUG) debug("Executing translated program at gaddr=0x%08x, haddr=%p", elf->entry, entry);
+
+    mprotect(mm->base, mm->size, PROT_READ | PROT_EXEC);
+    __asm__ volatile(
+        "andl $-16, %%esp\n\t"     /* align the host stack */
+        "jmp  *%%eax"              /* never returns        */
+        :
+        : "b"(cpu),                /* force &cpu into ebx  */
+          "a"(entry)               /* force entry into eax */
+        : "memory");
+    __builtin_unreachable();
+}
+
+void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs) {
     struct xlat *xlat = xlat_init(elf, hargs);
     xlat_all(mm, elf, cpu, xlat, hargs);
-    return xlat;
+    xlat_execute(mm, elf, cpu, xlat, hargs);
 }

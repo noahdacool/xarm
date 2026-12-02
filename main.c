@@ -43,8 +43,6 @@ int main(int argc, char *argv[]) {
     struct mm *mm = mm_init(hargs);
     struct elf *elf = elf_load(mm, hargs);
     struct cpu *cpu = proc_setup(mm, elf, hargs);
-    struct xlat *xlat = xlat_program(mm, elf, cpu, hargs);
-    //struct res *res = emu_execute(emu);
-    (void)xlat;
+    xlat_program(mm, elf, cpu, hargs);
     return 0;
 }

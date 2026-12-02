@@ -40,4 +40,4 @@ struct xlat {
     } debug;
 };
 
-struct xlat *xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs);
+void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs);
