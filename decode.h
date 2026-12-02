@@ -3,12 +3,25 @@
 
 #define INTR_FLAGS_ENDS_RUN      (1u << 0)
 #define INTR_FLAGS_WRITE_PC      (1u << 1)
-#define INTR_FLAGS_RUNTIME_ERROR (1u << 2)
-#define INTR_FLAGS_THUMB         (1u << 3)
-#define INTR_FLAGS_IMM_CARRY     (1u << 4)
-#define INTR_FLAGS_SET_FLAGS     (1u << 5)
-#define INTR_FLAGS_WRITEBACK     (1u << 6)
+#define INTR_FLAGS_THUMB         (1u << 2)
+#define INTR_FLAGS_IMM_CARRY     (1u << 3)
+#define INTR_FLAGS_SET_FLAGS     (1u << 4)
+#define INTR_FLAGS_WRITEBACK     (1u << 5)
 
+#define COND_EQ 0b0000
+#define COND_NE 0b0001
+#define COND_CS 0b0010
+#define COND_CC 0b0011
+#define COND_MI 0b0100
+#define COND_PL 0b0101
+#define COND_VS 0b0110
+#define COND_VC 0b0111
+#define COND_HI 0b1000
+#define COND_LS 0b1001
+#define COND_GE 0b1010
+#define COND_LT 0b1011
+#define COND_GT 0b1100
+#define COND_LE 0b1101
 #define COND_AL 0b1110
 
 enum intr_status {

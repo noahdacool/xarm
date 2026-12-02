@@ -2,7 +2,7 @@
 #include "xlat.h"
 #include "util.h"
 #include "decode.h"
-#include "x86.h"
+#include "encode.h"
 
 static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__((unused))) {
     struct xlat *xlat = calloc(1, sizeof(struct xlat));
@@ -116,7 +116,7 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
             break;
         }
 
-        x86_emit_code(xlat, &intr, cpu, hargs);
+        encode(xlat, &intr, mm, cpu, hargs);
 
         gmeta += intr.insn_sz;
         if (intr.flags & INTR_FLAGS_ENDS_RUN || intr.status != INTR_STATUS_OK) break;

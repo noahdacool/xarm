@@ -6,6 +6,10 @@
 
 struct cpu {
     uint32_t reg[16];
+    uint8_t apsr_n;
+    uint8_t apsr_z;
+    uint8_t apsr_c;
+    uint8_t apsr_v;
 };
 
 struct cpu *proc_setup(struct mm *mm, const struct elf *elf, const struct hargs *hargs);

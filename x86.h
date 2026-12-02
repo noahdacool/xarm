@@ -1,5 +1,65 @@
 #pragma once
 #include "xlat.h"
-#include "decode.h"
 
-void x86_emit_code(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs);
+enum x86_reg {
+    X86_REG_EAX,
+    X86_REG_ECX,
+    X86_REG_EDX,
+    X86_REG_EBX,
+    X86_REG_ESP,
+    X86_REG_EBP,
+    X86_REG_ESI,
+    X86_REG_EDI,
+    X86_REG_EIP,
+};
+
+enum x86_cc {
+    X86_CC_O,
+    X86_CC_NO,
+    X86_CC_B,
+    X86_CC_AE,
+    X86_CC_E,
+    X86_CC_NE,
+    X86_CC_BE,
+    X86_CC_A,
+    X86_CC_S,
+    X86_CC_NS,
+    X86_CC_P,
+    X86_CC_NP,
+    X86_CC_L,
+    X86_CC_GE,
+    X86_CC_LE,
+    X86_CC_G,
+};
+
+void x86_emit_and_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
+void x86_emit_and_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32);
+void x86_emit_add_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
+void x86_emit_add_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32);
+void x86_emit_sub_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
+void x86_emit_sub_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32);
+void x86_emit_or_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8);
+void x86_emit_xor_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8);
+void x86_emit_mov_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs);
+void x86_emit_mov_r_rm32(struct xlat *xlat, enum x86_reg r, enum x86_reg rm32);
+void x86_emit_mov_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8);
+void x86_emit_mov_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32);
+void x86_emit_mov_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
+void x86_emit_mov_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32);
+void x86_emit_mov_m8_r(struct xlat *xlat, uint8_t *m8, enum x86_reg r);
+void x86_emit_mov_m32_r(struct xlat *xlat, uint32_t *m32, enum x86_reg r);
+void x86_emit_mov_m32_imm32(struct xlat *xlat, uint32_t *m32, uint32_t imm32);
+void x86_emit_mov_rm32_r(struct xlat *xlat, enum x86_reg rm32, enum x86_reg r);
+void x86_emit_movzx_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8);
+void x86_emit_cmp_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8);
+void x86_emit_cmp_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
+void x86_emit_cmp_m8_imm8(struct xlat *xlat, uint8_t *m8, uint8_t imm8);
+void x86_emit_test_r_r(struct xlat *xlat, enum x86_reg rn, enum x86_reg rm);
+void x86_emit_jcc_rel_fwd(struct xlat *xlat, enum x86_cc cc, byte **rel_addr);
+void x86_emit_jcc_rel_fix(struct xlat *xlat, byte *rel_addr);
+void x86_emit_setcc_m8(struct xlat *xlat, enum x86_cc cc, uint8_t *m8);
+void x86_emit_push_r(struct xlat *xlat, enum x86_reg r);
+void x86_emit_push_m32(struct xlat *xlat, uint32_t *m32);
+void x86_emit_push_imm32(struct xlat *xlat, uint32_t imm32);
+void x86_emit_pop_r(struct xlat *xlat, enum x86_reg r);
+void x86_emit_call_abs(struct xlat *xlat, void *func);
