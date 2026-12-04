@@ -736,6 +736,72 @@ static void decode_a_8_8_23_a1(uint32_t insn, struct intr *intr) {
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.25 - BL, BLX (immediate) A1
+//   - BL<c> <label>
+//   - cond 1011 imm24
+static void decode_a_8_8_25_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 24) != 0b1011) {
+        impossible(insn, intr, "BL, BLX (immediate) A1");
+        return;
+    }
+
+    uint32_t imm24 = bits(insn, 23,  0);
+
+    intr->name      = "BL, BLX (immediate) A1";
+    intr->family    = INTR_FAM_BRANCH;
+    intr->opcode    = BRANCH_BL;
+    intr->opkind    = OPKIND_IMM;
+    intr->imm       = imm24 << 2;
+
+    intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.25 - BL, BLX (immediate) A2
+//   - BLX <label>
+//   - 1111 101 H imm24
+static void decode_a_8_8_25_a2(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 31, 25) != 0b1111101) {
+        impossible(insn, intr, "BL, BLX (immediate) A2");
+        return;
+    }
+
+    uint32_t h     = bit (insn, 24);
+    uint32_t imm24 = bits(insn, 23,  0);
+
+    intr->name      = "BL, BLX (immediate) A2";
+    intr->family    = INTR_FAM_BRANCH;
+    intr->opcode    = BRANCH_BL;
+    intr->opkind    = OPKIND_IMM;
+    intr->imm       = (imm24 << 2) | (h << 1) | 1;
+
+    intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.26 - BLX (register)
+//   - BLX<c> <Rm>
+//   - cond 0001 0010 1111 1111 1111 0011 Rm
+static void decode_a_8_8_26_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 4) != 0b000100101111111111110011) {
+        impossible(insn, intr, "BLX (register)");
+        return;
+    }
+
+    uint32_t rm = bits(insn, 3, 0);
+
+    if (rm == CPU_REG_PC) {
+        unpredictable(insn, intr, "BLX (register)");
+        return;
+    }
+
+    intr->name     = "BLX (register)";
+    intr->family   = INTR_FAM_BRANCH;
+    intr->opcode   = BRANCH_BL;
+    intr->opkind   = OPKIND_REG;
+    intr->srcm_reg = rm;
+
+    intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
 // Manual A8.8.34 - CMN (immediate)
 //   - CMN<c> <Rn>, #<const>
 //   - cond 00 1 1011 1 Rn 0000 imm12
@@ -2627,7 +2693,7 @@ static void decode_a_5_2_12(uint32_t insn, struct intr *intr) {
     else if (op2 == 0b001           && BC(op, 01))                  unimplemented(insn, intr, "BX");
     else if (op2 == 0b001           && BC(op, 11))                  unimplemented(insn, intr, "CLZ");
     else if (op2 == 0b010           && BC(op, 01))                  unimplemented(insn, intr, "BXJ");
-    else if (op2 == 0b011           && BC(op, 01))                  unimplemented(insn, intr, "BLX (register)");
+    else if (op2 == 0b011           && BC(op, 01))                  decode_a_8_8_26_a1(insn, intr);
     else if (op2 == 0b101)                                          decode_a_5_2_6(insn, intr);
     else if (op2 == 0b110           && BC(op, 11))                  unimplemented(insn, intr, "ERET");
     else if (op2 == 0b111           && BC(op, 01))                  unimplemented(insn, intr, "BKPT");
@@ -2907,7 +2973,7 @@ static void decode_a_5_5(uint32_t insn, struct intr *intr) {
     else if (BC(op, 0xx1x1) && r == 0)                 unimplemented(insn, intr, "LDM (User registers)");
     else if (BC(op, 0xx1x1) && r == 1)                 unimplemented(insn, intr, "LDM (exception return)");
     else if (BC(op, 10xxxx))                           unimplemented(insn, intr, "B");
-    else if (BC(op, 11xxxx))                           unimplemented(insn, intr, "BL, BLX (immediate)");
+    else if (BC(op, 11xxxx))                           decode_a_8_8_25_a1(insn, intr);
     else unknown(insn, intr, "Branch, branch with link, and block data transfer");
 }
 
@@ -2952,7 +3018,7 @@ static void decode_a_5_7(uint32_t insn, struct intr *intr) {
     if      (BC(op1, 0xxxxxxx))                                                  decode_a_5_7_1(insn, intr);
     else if (BC(op1, 100xx1x0))                                                  unimplemented(insn, intr, "SRS, ARM");
     else if (BC(op1, 100xx0x1))                                                  unimplemented(insn, intr, "RFE");
-    else if (BC(op1, 101xxxxx))                                                  unimplemented(insn, intr, "BL, BLX (immediate)");
+    else if (BC(op1, 101xxxxx))                                                  decode_a_8_8_25_a2(insn, intr);
     else if (BC(op1, 110xxxx0) && BC(op1, !11000x00))                            unimplemented(insn, intr, "STC, STC2");
     else if (BC(op1, 110xxxx1) && BC(op1, !11000x01)            && rn != 0b1111) unimplemented(insn, intr, "LDC, LDC2 (immediate)");
     else if (BC(op1, 110xxxx1) && BC(op1, !11000x01)            && rn == 0b1111) unimplemented(insn, intr, "LDC, LDC2 (literal)");

@@ -4,6 +4,7 @@
 typedef uint8_t byte;
 typedef uint32_t gaddr_t; // guest address
 typedef uint32_t gmeta_t; // guest address with metadata (i.e., thumb bit)
+typedef uint32_t haddr_t; // host address
 typedef char Elf32_Str;
 
 #define HARGS_DEBUG (1u << 0)

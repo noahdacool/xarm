@@ -1,6 +1,12 @@
 #include "rt.h"
 #include "util.h"
-#include "decode.h"
+
+byte *rt_get_amap(struct xlat *xlat, gaddr_t gaddr) {
+    byte *haddr = NULL;
+    xlat_get_amap(xlat, gaddr, &haddr);
+    if (!haddr) fatal("Runtime jump to untranslated haddr=0x%08x, gaddr=0x%08x", (uint32_t)haddr, gaddr);
+    return haddr;
+}
 
 // Manual A8.4.3 - Shift_C
 uint32_t rt_shift(uint32_t value, uint32_t type, uint32_t amt, uint32_t *carry) {
@@ -72,6 +78,6 @@ uint32_t rt_shift(uint32_t value, uint32_t type, uint32_t amt, uint32_t *carry) 
     return result;
 }
 
-void rt_trap(uint32_t gaddr, uint32_t status, const char *name) {
+void rt_trap(gaddr_t gaddr, enum intr_status status, const char *name) {
     fatal("Runtime trap: gaddr=0x%08x, status=%u, name='%s'", gaddr, status, name);
 }

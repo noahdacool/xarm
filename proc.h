@@ -2,6 +2,7 @@
 #include "elf.h"
 
 #define CPU_REG_SP 13
+#define CPU_REG_LR 14
 #define CPU_REG_PC 15
 
 struct cpu {

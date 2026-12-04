@@ -6,8 +6,6 @@
  *
  * Every x86_emit_* function appends exactly one i386 instruction to
  * xlat->xbuf + xlat->xbuf_used and advances xlat->xbuf_used past it.
- * (x86_emit_jcc_rel_fix is the exception: it patches an earlier jump and
- * emits nothing.)
  *
  * Operand conventions:
  *   - Plain registers (r, rd, rs, rn, rm) are 32-bit, except in the *_m8 and
@@ -359,26 +357,12 @@ void x86_emit_test_r_r(struct xlat *xlat, enum x86_reg rn, enum x86_reg rm) {
 
 /* ---- control flow ---- */
 
-void x86_emit_jcc_rel_fwd(struct xlat *xlat, enum x86_cc cc, byte **rel_addr) {
+void x86_emit_jcc_rel32_fwd(struct xlat *xlat, enum x86_cc cc, haddr_t **fixup_site) {
     check_cc(cc, __func__);
-    // Always the rel32 form: the skipped block can easily exceed 127 bytes
-    // (e.g. STMDB with many registers).
     emit8(xlat, 0x0F); // jcc rel32
     emit8(xlat, (uint8_t)(0x80 + cc));
-    *rel_addr = xlat->xbuf + xlat->xbuf_used;
-    emit32(xlat, 0); // patched by x86_emit_jcc_rel_fix
-}
-
-void x86_emit_jcc_rel_fix(struct xlat *xlat, byte *rel_addr) {
-    if (!rel_addr) return; // no jump was emitted (e.g. unconditional instruction)
-    if (rel_addr < xlat->xbuf || rel_addr + 4 > xlat->xbuf + xlat->xbuf_used)
-        fatal("%s: jump displacement %p is outside the translation buffer", __func__, (void *)rel_addr);
-    // rel32 is relative to the end of the jcc instruction, i.e. just past the displacement
-    uint32_t rel = (uint32_t)((xlat->xbuf + xlat->xbuf_used) - (rel_addr + 4));
-    rel_addr[0] = (byte)(rel);
-    rel_addr[1] = (byte)(rel >> 8);
-    rel_addr[2] = (byte)(rel >> 16);
-    rel_addr[3] = (byte)(rel >> 24);
+    *fixup_site = (uint32_t)(xlat->xbuf + xlat->xbuf_used);
+    emit32(xlat, 0); // patched by x86_emit_jcc_rel32_fix
 }
 
 void x86_emit_setcc_m8(struct xlat *xlat, enum x86_cc cc, uint8_t *m8) {
@@ -408,12 +392,4 @@ void x86_emit_push_imm32(struct xlat *xlat, uint32_t imm32) {
 void x86_emit_pop_r(struct xlat *xlat, enum x86_reg r) {
     check_r32(r, __func__);
     emit8(xlat, (uint8_t)(0x58 + r)); // pop r32
-}
-
-void x86_emit_call_abs(struct xlat *xlat, void *func) {
-    // call rel32: the displacement is relative to the address of the next
-    // instruction, so the code must run from xlat->xbuf where it was emitted.
-    uint32_t next = addr32(xlat->xbuf + xlat->xbuf_used + 5);
-    emit8(xlat, 0xE8);
-    emit32(xlat, addr32(func) - next);
 }

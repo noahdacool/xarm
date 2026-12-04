@@ -25,7 +25,8 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_push_imm32(xlat, intr->shft_amt);          // amt
         x86_emit_push_imm32(xlat, intr->shft_type);         // type
         x86_emit_push_m32(xlat, &cpu->reg[intr->srcm_reg]); // value
-        x86_emit_call_abs(xlat, rt_shift);
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_shift);
+        x86_emit_call_r(xlat, X86_REG_EAX);
         x86_emit_add_r_imm8(xlat, X86_REG_ESP, 16);
         x86_emit_mov_r_r(xlat, X86_REG_EDX, X86_REG_EAX);
         x86_emit_pop_r(xlat, X86_REG_ECX);
@@ -38,7 +39,8 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_push_m32(xlat, &cpu->reg[intr->shft_reg]); // amt
         x86_emit_push_imm32(xlat, intr->shft_type);         // type
         x86_emit_push_m32(xlat, &cpu->reg[intr->srcm_reg]); // value
-        x86_emit_call_abs(xlat, rt_shift);
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_shift);
+        x86_emit_call_r(xlat, X86_REG_EAX);
         x86_emit_add_r_imm8(xlat, X86_REG_ESP, 16);
         x86_emit_mov_r_r(xlat, X86_REG_EDX, X86_REG_EAX);
         x86_emit_pop_r(xlat, X86_REG_ECX);
@@ -238,11 +240,44 @@ static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct m
     }
 }
 
-static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
-    fatal("Cannot encode insn: gmeta=0x%08x, family='BRANCH', name='%s'", intr->gaddr, intr->name);
-    (void)xlat;
-    (void)cpu;
-    (void)hargs;
+static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+    switch (intr->opkind) {
+    case OPKIND_IMM:
+        if (ga_thumb((gmeta_t)intr->imm))
+            x86_emit_mov_r_imm32(xlat, X86_REG_EDX, cpu->reg[CPU_REG_PC] + intr->imm);
+        else
+            x86_emit_mov_r_imm32(xlat, X86_REG_EDX, (cpu->reg[CPU_REG_PC] & ~2u) + intr->imm);
+        break;
+    case OPKIND_REG:
+        x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->srcm_reg]);
+        break;
+    default:
+        fatal("Cannot encode opkind: gmeta=0x%08x, family='BRANCH', name='%s'", intr->gaddr, intr->name);
+        break;
+    }
+
+    // EDX holds the target guest address
+
+    switch (intr->opcode) {
+    case BRANCH_BL:
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[CPU_REG_PC]);
+        if (intr->flags & INTR_FLAGS_THUMB)
+            x86_emit_or_r_imm32(xlat, X86_REG_EAX, 1u);
+        else
+            x86_emit_sub_r_imm32(xlat, X86_REG_EAX, 4u);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[CPU_REG_LR], X86_REG_EAX);
+        // void rt_get_amap(struct xlat *xlat, gaddr_t gaddr);
+        x86_emit_push_r(xlat, X86_REG_EDX);        // gaddr
+        x86_emit_push_imm32(xlat, (uint32_t)xlat); // xlat
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)xlat_get_amap);
+        x86_emit_call_r(xlat, X86_REG_EAX);
+        x86_emit_sub_r_imm8(xlat, X86_REG_ESP, 8);
+        x86_emit_jmp_rm32(xlat, X86_REG_EAX);
+        break;
+    default:
+        fatal("Cannot encode insn: gmeta=0x%08x, family='BRANCH', name='%s'", intr->gaddr, intr->name);
+        break;
+    }
 }
 
 static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
@@ -253,81 +288,82 @@ static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
 }
 
 static void encode_runtime_error(struct xlat *xlat, struct intr *intr, struct cpu *cpu __attribute__((unused)), struct hargs *hargs  __attribute__((unused))) {
-    // rt_trap(uint32_t gaddr, uint32_t status, const char *name);
+    // rt_trap(gaddr_t gaddr, enum intr_status status, const char *name);
     x86_emit_sub_r_imm32(xlat, X86_REG_ESP, 4);
     x86_emit_push_imm32(xlat, (uint32_t)intr->name); // name
     x86_emit_push_imm32(xlat, intr->status);         // status
     x86_emit_push_imm32(xlat, intr->gaddr);          // gaddr
-    x86_emit_call_abs(xlat, rt_trap);
+    x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_trap);
+    x86_emit_call_r(xlat, X86_REG_EAX);
 }
 
-static void encode_condition(struct xlat *xlat, struct intr *intr, struct cpu *cpu, uint8_t **skip_addr, struct hargs *hargs __attribute((unused))) {
+static void encode_condition(struct xlat *xlat, struct intr *intr, struct cpu *cpu, haddr_t **skip_fixup_site, struct hargs *hargs __attribute((unused))) {
     switch (intr->condition) {
     case COND_EQ:  // Z == 1 (skip if Z == 0)
         x86_emit_cmp_m8_imm8(xlat, &cpu->apsr_z, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_E, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_E, skip_fixup_site);
         break;
     case COND_NE:  // Z == 0 (skip if Z != 0)
         x86_emit_cmp_m8_imm8(xlat, &cpu->apsr_z, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_NE, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_NE, skip_fixup_site);
         break;
     case COND_CS:  // C == 1 (skip if C == 0)
         x86_emit_cmp_m8_imm8(xlat, &cpu->apsr_c, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_E, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_E, skip_fixup_site);
         break;
     case COND_CC:  // C == 0 (skip if C != 0)
         x86_emit_cmp_m8_imm8(xlat, &cpu->apsr_c, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_NE, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_NE, skip_fixup_site);
         break;
     case COND_MI:  // N == 1 (skip if N == 0)
         x86_emit_cmp_m8_imm8(xlat, &cpu->apsr_n, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_E, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_E, skip_fixup_site);
         break;
     case COND_PL:  // N == 0 (skip if N != 0)
         x86_emit_cmp_m8_imm8(xlat, &cpu->apsr_n, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_NE, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_NE, skip_fixup_site);
         break;
     case COND_VS:  // V == 1 (skip if V == 0)
         x86_emit_cmp_m8_imm8(xlat, &cpu->apsr_v, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_E, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_E, skip_fixup_site);
         break;
     case COND_VC:  // V == 0 (skip if V != 0)
         x86_emit_cmp_m8_imm8(xlat, &cpu->apsr_v, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_NE, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_NE, skip_fixup_site);
         break;
     case COND_HI:  // C == 1 && Z == 0 (skip if C <= Z)
         x86_emit_mov_r_m8(xlat, X86_REG_EAX, &cpu->apsr_c);
         x86_emit_cmp_r_m8(xlat, X86_REG_EAX, &cpu->apsr_z);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_BE, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_BE, skip_fixup_site);
         break;
     case COND_LS:  // C == 0 || Z == 1 (skip if C > Z)
         x86_emit_mov_r_m8(xlat, X86_REG_EAX, &cpu->apsr_c);
         x86_emit_cmp_r_m8(xlat, X86_REG_EAX, &cpu->apsr_z);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_A, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_A, skip_fixup_site);
         break;
     case COND_GE: // N == V (skip if N != V)
         x86_emit_mov_r_m8(xlat, X86_REG_EAX, &cpu->apsr_n);
         x86_emit_cmp_r_m8(xlat, X86_REG_EAX, &cpu->apsr_v);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_NE, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_NE, skip_fixup_site);
         break;
     case COND_LT: // N != V (skip if N == V)
         x86_emit_mov_r_m8(xlat, X86_REG_EAX, &cpu->apsr_n);
         x86_emit_cmp_r_m8(xlat, X86_REG_EAX, &cpu->apsr_v);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_E, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_E, skip_fixup_site);
         break;
     case COND_GT: // Z == 0 && N == V (skip if (Z | (N ^ V)) != 0)
         x86_emit_mov_r_m8(xlat, X86_REG_EAX, &cpu->apsr_n);
         x86_emit_xor_r_m8(xlat, X86_REG_EAX, &cpu->apsr_v);
         x86_emit_or_r_m8(xlat, X86_REG_EAX, &cpu->apsr_z);
         x86_emit_cmp_r_imm8(xlat, X86_REG_EAX, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_NE, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_NE, skip_fixup_site);
         break;
     case COND_LE: // Z == 1 || N != V (skip if (Z | (N ^ V)) == 0)
         x86_emit_mov_r_m8(xlat, X86_REG_EAX, &cpu->apsr_n);
         x86_emit_xor_r_m8(xlat, X86_REG_EAX, &cpu->apsr_v);
         x86_emit_or_r_m8(xlat, X86_REG_EAX, &cpu->apsr_z);
         x86_emit_cmp_r_imm8(xlat, X86_REG_EAX, 0);
-        x86_emit_jcc_rel_fwd(xlat, X86_CC_E, skip_addr);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_E, skip_fixup_site);
         break;
     case COND_AL: // unconditional
         break;
@@ -356,8 +392,9 @@ void encode(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu
     //    return;
     //}
 
-    uint8_t *skip_addr = NULL;
-    encode_condition(xlat, intr, cpu, &skip_addr, hargs);
+    haddr_t *skip_fixup_site = NULL;
+    encode_condition(xlat, intr, cpu, &skip_fixup_site, hargs);
+    byte *skip_fixup_base = xlat->xbuf + xlat->xbuf_used;
 
     switch (intr->family) {
     case INTR_FAM_DATAPROC:       encode_dataproc(xlat, intr, cpu, hargs); break;
@@ -369,5 +406,5 @@ void encode(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu
     default: fatal("Unrecognized instruction family %d", intr->family); break;
     }
 
-    x86_emit_jcc_rel_fix(xlat, skip_addr);
+    if (skip_fixup_site) *skip_fixup_site = xlat->xbuf + xlat->xbuf_used - skip_fixup_base;
 }

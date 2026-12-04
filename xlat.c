@@ -44,7 +44,7 @@ static void xlat_add_amap(struct xlat *xlat, gaddr_t gaddr, byte *haddr) {
     xlat->amap[idx] = haddr;
 }
 
-static void xlat_get_amap(struct xlat *xlat, gaddr_t gaddr, byte **haddr) {
+void xlat_get_amap(struct xlat *xlat, gaddr_t gaddr, byte **haddr) {
     size_t idx = (gaddr - xlat->xbuf_off) / MIN_INSTR_SIZE;
     if (idx >= xlat->nmap) fatal("Address 0x%08x out of translation range", gaddr);
     *haddr = xlat->amap[idx];
@@ -66,14 +66,14 @@ static int xlat_get_todo(struct xlat *xlat, gmeta_t *gmeta) {
     return 1;
 }
 
-static void xlat_add_fixup(struct xlat *xlat, byte *haddr, gaddr_t gaddr) {
+void xlat_add_fixup(struct xlat *xlat, haddr_t *fixup_site, gaddr_t target_gaddr) {
     if (xlat->nfixup == xlat->fixup_cap) {
         xlat->fixup_cap *= 2;
         xlat->fixup = realloc(xlat->fixup, xlat->fixup_cap * sizeof(*xlat->fixup));
         if (!xlat->fixup) fatal("Out of memory");
     }
-    xlat->fixup[xlat->nfixup].haddr = haddr;
-    xlat->fixup[xlat->nfixup].gaddr = gaddr;
+    xlat->fixup[xlat->nfixup].fixup_site = fixup_site;
+    xlat->fixup[xlat->nfixup].target_gaddr = target_gaddr;
     xlat->nfixup++;
 }
 

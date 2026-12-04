@@ -6,8 +6,8 @@
 #define XBUF_MIN (1u << 20) // 1 MB
 
 struct fixaddr {
-    byte *haddr;
-    gaddr_t gaddr;
+    haddr_t *fixup_site;
+    gaddr_t target_gaddr;
 };
 
 struct xlat {
@@ -41,3 +41,5 @@ struct xlat {
 };
 
 void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs);
+void xlat_get_amap(struct xlat *xlat, gaddr_t gaddr, byte **haddr);
+void xlat_add_fixup(struct xlat *xlat, haddr_t *fixup_site, gaddr_t target_gaddr);
