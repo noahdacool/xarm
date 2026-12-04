@@ -251,9 +251,27 @@ static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct mm *mm
         if (intr->flags & INTR_FLAGS_WRITE_PC)
             encode_jump_rm32(xlat, X86_REG_EDX);
         break;
+    case LOADSTORE_LDRB:
+        x86_emit_movzx_r_rm8(xlat, X86_REG_EDX, X86_REG_ECX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
+        break;
+    case LOADSTORE_LDRH:
+        x86_emit_movzx_r_rm16(xlat, X86_REG_EDX, X86_REG_ECX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
+        break;
     case LOADSTORE_STR:
         x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dest_reg]);
         x86_emit_mov_rm32_r(xlat, X86_REG_ECX, X86_REG_EDX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        break;
+    case LOADSTORE_STRB:
+        x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dest_reg]);
+        x86_emit_mov_rm8_r(xlat, X86_REG_ECX, X86_REG_EDX);
         if (intr->flags & INTR_FLAGS_WRITEBACK)
             x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
         break;
@@ -294,7 +312,7 @@ static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct m
             x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
         }
         if (intr->flags & INTR_FLAGS_WRITE_PC)
-            encode_jump_rm32(xlat, X86_REG_EDX);
+            encode_jump_rm32(xlat, X86_REG_ECX); // PC is loaded last, through ECX
         break;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='LOADSTOREMULTI', name='%s'", intr->gaddr, intr->name);
