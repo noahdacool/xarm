@@ -241,12 +241,13 @@ static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct m
 }
 
 static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+    gaddr_t target_gaddr;
     switch (intr->opkind) {
     case OPKIND_IMM:
-        if (ga_thumb((gmeta_t)intr->imm))
-            x86_emit_mov_r_imm32(xlat, X86_REG_EDX, cpu->reg[CPU_REG_PC] + intr->imm);
-        else
-            x86_emit_mov_r_imm32(xlat, X86_REG_EDX, (cpu->reg[CPU_REG_PC] & ~2u) + intr->imm);
+        target_gaddr = cpu->reg[CPU_REG_PC] + intr->imm;
+        if (!ga_thumb((gmeta_t)intr->imm)) target_gaddr &= ~2u;
+        x86_emit_mov_r_imm32(xlat, X86_REG_EDX, target_gaddr);
+        if (hargs->flags & HARGS_DEBUG) debug("Immediate jump to gaddr 0x%08x", target_gaddr);
         break;
     case OPKIND_REG:
         x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->srcm_reg]);
@@ -269,7 +270,7 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
         // void rt_get_amap(struct xlat *xlat, gaddr_t gaddr);
         x86_emit_push_r(xlat, X86_REG_EDX);        // gaddr
         x86_emit_push_imm32(xlat, (uint32_t)xlat); // xlat
-        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)xlat_get_amap);
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_get_amap);
         x86_emit_call_r(xlat, X86_REG_EAX);
         x86_emit_sub_r_imm8(xlat, X86_REG_ESP, 8);
         x86_emit_jmp_rm32(xlat, X86_REG_EAX);
