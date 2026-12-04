@@ -66,7 +66,6 @@ void x86_emit_cmp_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
 void x86_emit_cmp_m8_imm8(struct xlat *xlat, uint8_t *m8, uint8_t imm8);
 void x86_emit_test_r_r(struct xlat *xlat, enum x86_reg rn, enum x86_reg rm);
 void x86_emit_jmp_rm32(struct xlat *xlat, enum x86_reg rm32);
-void x86_emit_jmp_ptr32_fwd(struct xlat *xlat, haddr_t **fixup_site);
 void x86_emit_jcc_rel32_fwd(struct xlat *xlat, enum x86_cc cc, haddr_t **fixup_site);
 void x86_emit_setcc_m8(struct xlat *xlat, enum x86_cc cc, uint8_t *m8);
 void x86_emit_push_r(struct xlat *xlat, enum x86_reg r);

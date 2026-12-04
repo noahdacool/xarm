@@ -206,6 +206,11 @@ void x86_emit_or_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     emit_modrm_abs(xlat, r, m32);
 }
 
+void x86_emit_or_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32) {
+    check_r32(r, __func__);
+    emit_grp1_r32_imm(xlat, GRP1_OR, r, imm32); // or r32, imm32
+}
+
 void x86_emit_or_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
     check_r8(r, __func__);
     emit8(xlat, 0x0A); // or r8, r/m8
@@ -357,11 +362,19 @@ void x86_emit_test_r_r(struct xlat *xlat, enum x86_reg rn, enum x86_reg rm) {
 
 /* ---- control flow ---- */
 
+void x86_emit_jmp_rm32(struct xlat *xlat, enum x86_reg rm32) {
+    // Register-direct: jumps to the address held in the register (jmp eax),
+    // not to the address stored at [reg] as in mov_r_rm32.
+    check_r32(rm32, __func__);
+    emit8(xlat, 0xFF); // jmp r/m32 (FF /4)
+    emit_modrm_reg(xlat, 4, rm32);
+}
+
 void x86_emit_jcc_rel32_fwd(struct xlat *xlat, enum x86_cc cc, haddr_t **fixup_site) {
     check_cc(cc, __func__);
     emit8(xlat, 0x0F); // jcc rel32
     emit8(xlat, (uint8_t)(0x80 + cc));
-    *fixup_site = (uint32_t)(xlat->xbuf + xlat->xbuf_used);
+    *fixup_site = (haddr_t *)(xlat->xbuf + xlat->xbuf_used);
     emit32(xlat, 0); // patched by x86_emit_jcc_rel32_fix
 }
 
@@ -392,4 +405,10 @@ void x86_emit_push_imm32(struct xlat *xlat, uint32_t imm32) {
 void x86_emit_pop_r(struct xlat *xlat, enum x86_reg r) {
     check_r32(r, __func__);
     emit8(xlat, (uint8_t)(0x58 + r)); // pop r32
+}
+
+void x86_emit_call_r(struct xlat *xlat, enum x86_reg r) {
+    check_r32(r, __func__);
+    emit8(xlat, 0xFF); // call r/m32 (FF /2), register-direct
+    emit_modrm_reg(xlat, 2, r);
 }
