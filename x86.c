@@ -144,6 +144,18 @@ void x86_emit_and_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     emit_modrm_abs(xlat, r, m32);
 }
 
+void x86_emit_add_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
+    check_r32(r, __func__);
+    emit8(xlat, 0x03); // add r32, r/m32
+    emit_modrm_abs(xlat, r, m32);
+}
+
+void x86_emit_adc_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
+    check_r32(r, __func__);
+    emit8(xlat, 0x13); // adc r32, r/m32  (r += [m32] + CF)
+    emit_modrm_abs(xlat, r, m32);
+}
+
 void x86_emit_add_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
     check_r32(r, __func__);
     emit_grp1_r32_imm(xlat, GRP1_ADD, r, imm8); // add r32, imm8 (zero-extended)
@@ -152,6 +164,32 @@ void x86_emit_add_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
 void x86_emit_add_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32) {
     check_r32(r, __func__);
     emit_grp1_r32_imm(xlat, GRP1_ADD, r, imm32); // add r32, imm32
+}
+
+void x86_emit_sub_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs) {
+    check_r32(rd, __func__);
+    check_r32(rs, __func__);
+    emit8(xlat, 0x29); // sub r/m32, r32  (rd -= rs)
+    emit_modrm_reg(xlat, rs, rd);
+}
+
+void x86_emit_sub_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
+    check_r32(r, __func__);
+    emit8(xlat, 0x2B); // sub r32, r/m32
+    emit_modrm_abs(xlat, r, m32);
+}
+
+void x86_emit_sbb_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs) {
+    check_r32(rd, __func__);
+    check_r32(rs, __func__);
+    emit8(xlat, 0x19); // sbb r/m32, r32  (rd -= rs + CF)
+    emit_modrm_reg(xlat, rs, rd);
+}
+
+void x86_emit_sbb_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
+    check_r32(r, __func__);
+    emit8(xlat, 0x1B); // sbb r32, r/m32  (r -= [m32] + CF)
+    emit_modrm_abs(xlat, r, m32);
 }
 
 void x86_emit_sub_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
@@ -164,16 +202,34 @@ void x86_emit_sub_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32) {
     emit_grp1_r32_imm(xlat, GRP1_SUB, r, imm32); // sub r32, imm32
 }
 
+void x86_emit_or_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
+    check_r32(r, __func__);
+    emit8(xlat, 0x0B); // or r32, r/m32
+    emit_modrm_abs(xlat, r, m32);
+}
+
 void x86_emit_or_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
     check_r8(r, __func__);
     emit8(xlat, 0x0A); // or r8, r/m8
     emit_modrm_abs(xlat, r, m8);
 }
 
+void x86_emit_xor_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
+    check_r32(r, __func__);
+    emit8(xlat, 0x33); // xor r32, r/m32
+    emit_modrm_abs(xlat, r, m32);
+}
+
 void x86_emit_xor_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
     check_r8(r, __func__);
     emit8(xlat, 0x32); // xor r8, r/m8
     emit_modrm_abs(xlat, r, m8);
+}
+
+void x86_emit_not_r(struct xlat *xlat, enum x86_reg r) {
+    check_r32(r, __func__);
+    emit8(xlat, 0xF7); // not r/m32 (F7 /2); does not affect flags
+    emit_modrm_reg(xlat, 2, r);
 }
 
 /* ---- moves ---- */
