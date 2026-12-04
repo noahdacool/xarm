@@ -32,6 +32,9 @@ enum x86_cc {
     X86_CC_G,
 };
 
+void x86_init(struct hargs *hargs);
+void x86_fini(void);
+
 void x86_emit_and_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
 void x86_emit_and_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32);
 void x86_emit_add_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32);

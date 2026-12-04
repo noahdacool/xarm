@@ -3,6 +3,7 @@
 #include "util.h"
 #include "decode.h"
 #include "encode.h"
+#include "x86.h"
 
 static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__((unused))) {
     struct xlat *xlat = calloc(1, sizeof(struct xlat));
@@ -192,5 +193,6 @@ void xlat_execute(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *
 void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs) {
     struct xlat *xlat = xlat_init(elf, hargs);
     xlat_all(mm, elf, cpu, xlat, hargs);
+    x86_fini(); // flush the assembly listing; xlat_execute never returns
     xlat_execute(mm, elf, cpu, xlat, hargs);
 }

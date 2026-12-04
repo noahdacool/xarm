@@ -11,6 +11,7 @@ typedef char Elf32_Str;
 
 struct hargs {
     const char *path;
+    const char *asm_path; // -a: x86 assembly listing output (NULL = disabled)
     uint32_t flags;
     int gargc;
     char **gargv;

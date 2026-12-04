@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include "util.h"
 #include "xlat.h"
+#include "x86.h"
 
 struct hargs *parse_args(int argc, char *argv[]) {
     struct hargs *hargs = calloc(1, sizeof(struct hargs));
@@ -9,6 +10,7 @@ struct hargs *parse_args(int argc, char *argv[]) {
     const char *help =
         "Usage: %s [OPTIONS] <path> [args...]\n"
         "Options:\n"
+        "  -a <path>      Write the translated x86 assembly to <path>\n"
         "  -d             Enable debug output\n"
         "  -h             Show this help message and exit\n";
 
@@ -16,6 +18,10 @@ struct hargs *parse_args(int argc, char *argv[]) {
 
     while (i < argc && argv[i][0] == '-') {
         switch (argv[i++][1]) {
+        case 'a':
+            if (i >= argc) fatal(help, argv[0]);
+            hargs->asm_path = argv[i++];
+            break;
         case 'd':
             hargs->flags |= HARGS_DEBUG;
             break;
@@ -40,6 +46,7 @@ struct hargs *parse_args(int argc, char *argv[]) {
 
 int main(int argc, char *argv[]) {
     struct hargs *hargs = parse_args(argc, argv);
+    x86_init(hargs);
     struct mm *mm = mm_init(hargs);
     struct elf *elf = elf_load(mm, hargs);
     struct cpu *cpu = proc_setup(mm, elf, hargs);
