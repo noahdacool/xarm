@@ -212,7 +212,7 @@ void xlat_execute(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *
     if (!entry) fatal("Failed to find translated entry point for gaddr=0x%08x", elf->entry);
     if (hargs->flags & HARGS_DEBUG) debug("Executing translated program at gaddr=0x%08x, haddr=%p", elf->entry, entry);
 
-    mprotect(mm->base, mm->size, PROT_READ | PROT_WRITE);
+    mprotect(mm->base + NULL_GUARD, mm->size - NULL_GUARD, PROT_READ | PROT_WRITE);
     mprotect(xlat->xbuf, xlat->xbuf_sz, PROT_READ | PROT_EXEC);
     __asm__ volatile(
         "andl $-16, %%esp\n\t"     /* align the host stack */
