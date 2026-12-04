@@ -88,8 +88,22 @@ void xlat_add_fixup(struct xlat *xlat, haddr_t *fixup_site, gaddr_t target_gaddr
 
 static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
     for (;;) {
-        xlat_add_amap(xlat, gaddr_of(gmeta), xlat->xbuf + xlat->xbuf_used);
         struct intr intr = {0};
+
+        byte *haddr = NULL;
+        xlat_get_amap(xlat, gaddr_of(gmeta), &haddr);
+        if (haddr) {
+            if (hargs->flags & HARGS_DEBUG) {
+                debug_color(COLOR_GREEN);
+                debug("Successfully translated run (gaddr=0x%08x haddr=0x%08x already translated)", gaddr_of(gmeta), (uint32_t)haddr);
+                debug_color(COLOR_DEFAULT);
+            }
+            x86_next_insn(0, "B (custom) jump to already translated instruction");
+            encode_jump_haddr(xlat, haddr);
+            break;
+        }
+
+        xlat_add_amap(xlat, gaddr_of(gmeta), xlat->xbuf + xlat->xbuf_used);
         decode(mm, gmeta, &intr, hargs);
         xlat->debug.ninsn_total++;
 
@@ -100,23 +114,23 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
             xlat->debug.ninsn_translated++;
             break;
         case INTR_STATUS_UNIMPLEMENTED:
-            warning("Unimplemented instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
+            warning("Unimplemented instruction: gmeta=0x%08x, haddr=0x%08x, insn='%s', name='%s'", gmeta, (uint32_t)(xlat->xbuf + xlat->xbuf_used), format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_unimplemented++;
             break;
         case INTR_STATUS_UNKNOWN:
-            warning("Unknown instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
+            warning("Unknown instruction: gmeta=0x%08x, haddr=0x%08x, insn='%s', name='%s'", gmeta, (uint32_t)(xlat->xbuf + xlat->xbuf_used), format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_unknown++;
             break;
         case INTR_STATUS_UNDEFINED:
-            warning("Undefined instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
+            warning("Undefined instruction: gmeta=0x%08x, haddr=0x%08x, insn='%s', name='%s'", gmeta, (uint32_t)(xlat->xbuf + xlat->xbuf_used), format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_undefined++;
             break;
         case INTR_STATUS_UNPREDICTABLE:
-            warning("Unpredictable instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
+            warning("Unpredictable instruction: gmeta=0x%08x, haddr=0x%08x, insn='%s', name='%s'", gmeta, (uint32_t)(xlat->xbuf + xlat->xbuf_used), format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_unpredictable++;
             break;
         case INTR_STATUS_IMPOSSIBLE:
-            warning("Impossible instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
+            warning("Impossible instruction: gmeta=0x%08x, haddr=0x%08x, insn='%s', name='%s'", gmeta, (uint32_t)(xlat->xbuf + xlat->xbuf_used), format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_impossible++;
             break;
         case INTR_STATUS_ERROR:
@@ -125,7 +139,8 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
             break;
         }
 
-        x86_next_insn(intr.gaddr, intr.name);
+        if (intr.status == INTR_STATUS_OK) x86_next_insn(intr.gaddr, intr.name);
+        else x86_next_insn(0, "runtime trap");
         encode(xlat, &intr, mm, cpu, hargs);
 
         gmeta += intr.insn_sz;

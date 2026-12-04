@@ -52,6 +52,12 @@ static void encode_operand2(struct xlat *xlat, struct intr *intr, struct cpu *cp
     }
 }
 
+// Encodes a jump to the specified address (bypasses the encoding tree)
+void encode_jump_haddr(struct xlat *xlat, byte *target) {
+    x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)target);
+    x86_emit_jmp_rm32(xlat, X86_REG_EAX);
+}
+
 // Jumps to the guest address in the register through the address map. Does not return.
 static void encode_jump_rm32(struct xlat *xlat, enum x86_reg reg) {
     // byte *rt_get_amap(struct xlat *xlat, gaddr_t gaddr);
