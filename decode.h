@@ -9,6 +9,7 @@
 #define INTR_FLAGS_WRITEBACK     (1u << 5)
 #define INTR_FLAGS_LDST_ADD      (1u << 6)
 #define INTR_FLAGS_LDST_INDEX    (1u << 7)
+#define INTR_FLAGS_LINK          (1u << 8)
 
 #define COND_EQ 0b0000
 #define COND_NE 0b0001
@@ -111,7 +112,6 @@ struct intr {
     uint8_t shft_src;
     enum shft_type shft_type;
     uint32_t imm;
-    uint32_t link;
     uint16_t reg_list;
 };
 

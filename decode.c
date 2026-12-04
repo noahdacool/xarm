@@ -778,8 +778,8 @@ static void decode_a_8_8_25_a1(uint32_t insn, struct intr *intr) {
     intr->opcode    = BRANCH_BL;
     intr->opkind    = OPKIND_IMM;
     intr->imm       = sign_extend(imm24 << 2, 26);
-    intr->link      = 1;
 
+    intr->flags |= INTR_FLAGS_LINK;
     intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
@@ -800,8 +800,8 @@ static void decode_a_8_8_25_a2(uint32_t insn, struct intr *intr) {
     intr->opcode    = BRANCH_BL;
     intr->opkind    = OPKIND_IMM;
     intr->imm       = sign_extend((imm24 << 2) | (h << 1), 26) | 1;
-    intr->link      = 1;
 
+    intr->flags |= INTR_FLAGS_LINK;
     intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
@@ -826,8 +826,8 @@ static void decode_a_8_8_26_a1(uint32_t insn, struct intr *intr) {
     intr->opcode   = BRANCH_BL;
     intr->opkind   = OPKIND_REG;
     intr->srcm_reg = rm;
-    intr->link     = 1;
 
+    intr->flags |= INTR_FLAGS_LINK;
     intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
@@ -3315,7 +3315,7 @@ struct intr *decode(struct mm *mm, gmeta_t gmeta, struct intr *intr, struct harg
     if (ga_thumb(gmeta)) decode_thumb(mm, gaddr_of(gmeta), intr, hargs);
     else decode_arm(mm, gaddr_of(gmeta), intr, hargs);
 
-    if (intr->flags & INTR_FLAGS_WRITE_PC && intr->condition == COND_AL && !intr->link) {
+    if (intr->flags & INTR_FLAGS_WRITE_PC && !(intr->flags & INTR_FLAGS_LINK) && intr->condition == COND_AL) {
         intr->flags |= INTR_FLAGS_ENDS_RUN;
     }
 

@@ -52,10 +52,10 @@ static void encode_operand2(struct xlat *xlat, struct intr *intr, struct cpu *cp
     }
 }
 
-// Jumps to the guest address in EDX through the address map. Does not return.
-static void encode_jump(struct xlat *xlat) {
+// Jumps to the guest address in the register through the address map. Does not return.
+static void encode_jump_rm32(struct xlat *xlat, enum x86_reg reg) {
     // byte *rt_get_amap(struct xlat *xlat, gaddr_t gaddr);
-    x86_emit_push_r(xlat, X86_REG_EDX);        // gaddr
+    x86_emit_push_r(xlat, reg);                // gaddr
     x86_emit_push_imm32(xlat, (uint32_t)xlat); // xlat
     x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_get_amap);
     x86_emit_call_r(xlat, X86_REG_EAX);
@@ -206,10 +206,8 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);
     }
 
-    if (intr->flags & INTR_FLAGS_WRITE_PC) {
-        x86_emit_mov_r_r(xlat, X86_REG_EDX, X86_REG_EAX);
-        encode_jump(xlat);
-    }
+    if (intr->flags & INTR_FLAGS_WRITE_PC)
+        encode_jump_rm32(xlat, X86_REG_EAX);
 }
 
 static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
@@ -245,7 +243,7 @@ static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct mm *mm
             x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
         if (intr->flags & INTR_FLAGS_WRITE_PC)
-            encode_jump(xlat);
+            encode_jump_rm32(xlat, X86_REG_EDX);
         break;
     case LOADSTORE_STR:
         x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dest_reg]);
@@ -278,25 +276,19 @@ static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct m
     case LOADSTOREMULTI_LDMIA:
         x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
         x86_emit_add_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // guest -> host
-        for (int i = 0; i <= 14; i++) {
+        for (int i = 0; i <= 15; i++) {
             if (intr->reg_list & (1u << i)) {
                 x86_emit_mov_r_rm32(xlat, X86_REG_ECX, X86_REG_EAX);
                 x86_emit_mov_m32_r(xlat, &cpu->reg[i], X86_REG_ECX);
                 x86_emit_add_r_imm8(xlat, X86_REG_EAX, 4);
             }
         }
-        // PC is loaded last, and only written after the writeback
-        if (intr->reg_list & (1u << CPU_REG_PC)) {
-            x86_emit_mov_r_rm32(xlat, X86_REG_EDX, X86_REG_EAX);
-            x86_emit_add_r_imm8(xlat, X86_REG_EAX, 4);
-        }
-        x86_emit_sub_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // host -> guest
-        if (intr->flags & INTR_FLAGS_WRITEBACK)
+        if (intr->flags & INTR_FLAGS_WRITEBACK) {
+            x86_emit_sub_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // host -> guest
             x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
-        if (intr->reg_list & (1u << CPU_REG_PC)) {
-            x86_emit_mov_m32_r(xlat, &cpu->reg[CPU_REG_PC], X86_REG_EDX);
-            encode_jump(xlat);
         }
+        if (intr->flags & INTR_FLAGS_WRITE_PC)
+            encode_jump_rm32(xlat, X86_REG_EDX);
         break;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='LOADSTOREMULTI', name='%s'", intr->gaddr, intr->name);
@@ -326,7 +318,7 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
 
     switch (intr->opcode) {
     case BRANCH_B:
-        encode_jump(xlat);
+        encode_jump_rm32(xlat, X86_REG_EDX);
         break;
     case BRANCH_BL:
         x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[CPU_REG_PC]);
@@ -335,7 +327,7 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
         else
             x86_emit_sub_r_imm32(xlat, X86_REG_EAX, 4u);
         x86_emit_mov_m32_r(xlat, &cpu->reg[CPU_REG_LR], X86_REG_EAX);
-        encode_jump(xlat);
+        encode_jump_rm32(xlat, X86_REG_EDX);
         break;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='BRANCH', name='%s'", intr->gaddr, intr->name);
