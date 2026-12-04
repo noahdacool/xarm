@@ -3,17 +3,6 @@
 #include "x86.h"
 #include "rt.h"
 
-// Load ARM's carry flag into x86 CF ahead of ADC/SBB. Clobbers ECX.
-//   invert == 0: CF = APSR.C        (ADC: Rn + op2 + C)
-//   invert == 1: CF = NOT(APSR.C)   (SBC/RSC: x86 SBB subtracts a borrow, ARM subtracts NOT(C))
-static void encode_carry_in(struct xlat *xlat, struct cpu *cpu, int invert) {
-    x86_emit_movzx_r_m8(xlat, X86_REG_ECX, &cpu->apsr_c);
-    if (invert)
-        x86_emit_sub_r_imm8(xlat, X86_REG_ECX, 1);           // 1 - 1 = 0 (CF=0); 0 - 1 borrows (CF=1)
-    else
-        x86_emit_add_r_imm32(xlat, X86_REG_ECX, 0xFFFFFFFFu); // 1 + (-1) carries (CF=1); 0 + (-1) does not (CF=0)
-}
-
 static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
     switch (intr->opkind) {
     case OPKIND_IMM:
@@ -68,11 +57,19 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
 
     switch (intr->opcode) {
     case DATAPROC_AND:
+        x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+        x86_emit_and_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
+        break;
     case DATAPROC_TST:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_and_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
         break;
     case DATAPROC_EOR:
+        x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+        x86_emit_xor_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
+        break;
     case DATAPROC_TEQ:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_xor_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
@@ -80,20 +77,31 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
     case DATAPROC_ORR:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_or_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
     case DATAPROC_BIC:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_not_r(xlat, X86_REG_EAX);
         x86_emit_and_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
     case DATAPROC_MOV:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
     case DATAPROC_MVN:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_not_r(xlat, X86_REG_EAX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
     case DATAPROC_ADD:
+        // Rn + op2
+        x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+        x86_emit_add_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
+        arith = 1;
+        carry_cc = X86_CC_B;
+        break;
     case DATAPROC_CMN:
         // Rn + op2
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
@@ -103,13 +111,22 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         break;
     case DATAPROC_ADC:
         // Rn + op2 + C
-        encode_carry_in(xlat, cpu, 0);
+        x86_emit_movzx_r_m8(xlat, X86_REG_ECX, &cpu->apsr_c);
+        x86_emit_add_r_imm32(xlat, X86_REG_ECX, 0xFFFFFFFFu); // x86 carry flag = !ARM carry flag
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_adc_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         arith = 1;
         carry_cc = X86_CC_B;
         break;
     case DATAPROC_SUB:
+        // Rn - op2
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_sub_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
+        arith = 1;
+        carry_cc = X86_CC_AE;
+        break;
     case DATAPROC_CMP:
         // Rn - op2
         x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
@@ -119,9 +136,11 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         break;
     case DATAPROC_SBC:
         // Rn - op2 - NOT(C)
-        encode_carry_in(xlat, cpu, 1);
+        x86_emit_movzx_r_m8(xlat, X86_REG_ECX, &cpu->apsr_c);
+        x86_emit_sub_r_imm8(xlat, X86_REG_ECX, 1); // x86 carry flag := !ARM carry flag
         x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
         x86_emit_sbb_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         arith = 1;
         carry_cc = X86_CC_AE;
         break;
@@ -129,14 +148,17 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         // op2 - Rn
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_sub_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         arith = 1;
         carry_cc = X86_CC_AE;
         break;
     case DATAPROC_RSC:
         // op2 - Rn - NOT(C)
-        encode_carry_in(xlat, cpu, 1);
+        x86_emit_movzx_r_m8(xlat, X86_REG_ECX, &cpu->apsr_c);
+        x86_emit_sub_r_imm8(xlat, X86_REG_ECX, 1); // x86 carry flag := !ARM carry flag
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_sbb_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         arith = 1;
         carry_cc = X86_CC_AE;
         break;
@@ -146,29 +168,21 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
     }
 
     // EAX holds the result of the operation
+    // ECX holds the carry flag for non-arithmetic ops
     // For arithmetic ops, the x86 flags still hold the outcome of the operation
 
-    if (arith && (intr->flags & INTR_FLAGS_SET_FLAGS)) {
-        x86_emit_setcc_m8(xlat, carry_cc, &cpu->apsr_c);
-        x86_emit_setcc_m8(xlat, X86_CC_O, &cpu->apsr_v);
-    }
-
-    switch (intr->opcode) {
-    case DATAPROC_TST:
-    case DATAPROC_TEQ:
-    case DATAPROC_CMP:
-    case DATAPROC_CMN:
-        break; // result is discarded
-    default:
-        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
-        break;
-    }
-
     if (intr->flags & INTR_FLAGS_SET_FLAGS) {
+        if (arith) {
+            x86_emit_setcc_m8(xlat, carry_cc, &cpu->apsr_c);
+            x86_emit_setcc_m8(xlat, X86_CC_O, &cpu->apsr_v);
+        }
+        else {
+            x86_emit_mov_m8_r(xlat, &cpu->apsr_c, X86_REG_ECX);
+        }
+
         x86_emit_test_r_r(xlat, X86_REG_EAX, X86_REG_EAX);
         x86_emit_setcc_m8(xlat, X86_CC_S, &cpu->apsr_n);
         x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);
-        if (!arith) x86_emit_mov_m8_r(xlat, &cpu->apsr_c, X86_REG_ECX);
     }
 
     if (hargs->flags & HARGS_DEBUG) debug("Encoded instruction: gmeta=0x%08x, family='DATAPROC', name='%s'", intr->gaddr, intr->name);
