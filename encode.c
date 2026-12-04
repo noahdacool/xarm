@@ -336,6 +336,9 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
 }
 
 static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
+    warning("Skipping SYSTEM instruction '%s'", intr->name);
+    return;
+
     fatal("Cannot encode insn: gmeta=0x%08x, family='SYSTEM', name='%s'", intr->gaddr, intr->name);
     (void)xlat;
     (void)cpu;

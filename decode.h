@@ -75,6 +75,7 @@ enum intr_opcode {
     LOADSTORE_STR,
     BRANCH_B,
     BRANCH_BL,
+    SYSTEM_DMB,
 };
 
 enum intr_opkind {

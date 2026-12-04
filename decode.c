@@ -1025,6 +1025,24 @@ static void decode_a_8_8_39_a1(uint32_t insn, struct intr *intr) {
     intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.43 - DMB
+//   - DMB <option>
+//   - 1111 0101 0111 1111 1111 0000 0101 option(4)
+static void decode_a_8_8_43_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 31, 4) != 0b1111010101111111111100000101) {
+        impossible(insn, intr, "DMB");
+        return;
+    }
+
+    uint32_t option = bits(insn, 3, 0);
+
+    intr->name   = "DMB";
+    intr->family = INTR_FAM_SYSTEM;
+    intr->opcode = SYSTEM_DMB;
+    intr->opkind = OPKIND_IMM;
+    intr->imm    = option;
+}
+
 // Manual A8.8.46 - EOR (immediate)
 //   - EOR{S}<c> <Rd>, <Rn>, #<const>
 //   - cond 00 1 0001 S Rn Rd imm12
@@ -3076,7 +3094,7 @@ static void decode_a_5_7_1(uint32_t insn, struct intr *intr) {
     else if (BC(op1, 1010111) && BC(op2, 0001))                  unimplemented(insn, intr, "CLREX");
     else if (BC(op1, 1010111) && BC(op2, 001x))                  unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
     else if (BC(op1, 1010111) && BC(op2, 0100))                  unimplemented(insn, intr, "DSB");
-    else if (BC(op1, 1010111) && BC(op2, 0101))                  unimplemented(insn, intr, "DMB");
+    else if (BC(op1, 1010111) && BC(op2, 0101))                  decode_a_8_8_43_a1(insn, intr);
     else if (BC(op1, 1010111) && BC(op2, 0110))                  unimplemented(insn, intr, "ISB");
     else if (BC(op1, 1010111) && BC(op2, 0111))                  unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
     else if (BC(op1, 1010111) && BC(op2, 1xxx))                  unpredictable(insn, intr, "Memory hints, Advanced SIMD instructions, and miscellaneous intructions");
