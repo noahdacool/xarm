@@ -1,9 +1,8 @@
 #include <sys/mman.h>
-#include "xlat.h"
 #include "util.h"
-#include "decode.h"
 #include "encode.h"
 #include "x86.h"
+#include "rt.h"
 
 static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__((unused))) {
     struct xlat *xlat = calloc(1, sizeof(struct xlat));
@@ -39,7 +38,7 @@ static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__
     return xlat;
 }
 
-static int xlat_in_range(struct xlat *xlat, gaddr_t gaddr) {
+int xlat_in_range(struct xlat *xlat, gaddr_t gaddr) {
     return (gaddr - xlat->xbuf_off) / MIN_INSTR_SIZE < xlat->nmap;
 }
 
@@ -86,7 +85,7 @@ void xlat_add_fixup(struct xlat *xlat, haddr_t *fixup_site, gaddr_t target_gaddr
     xlat->nfixup++;
 }
 
-static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
+void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
     for (;;) {
         struct intr intr = {0};
 
@@ -166,6 +165,7 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
     for (size_t i = 0; i < elf->nfuncs; i++) xlat_add_todo(xlat, elf->funcs[i]);
 
     x86_init(hargs);
+    rt_init(mm, cpu, xlat, hargs);
 
     gmeta_t todo;
     while (xlat_get_todo(xlat, &todo)) {

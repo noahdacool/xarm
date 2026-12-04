@@ -60,12 +60,12 @@ void encode_jump_haddr(struct xlat *xlat, byte *target) {
 
 // Jumps to the guest address in the register through the address map. Does not return.
 static void encode_jump_rm32(struct xlat *xlat, enum x86_reg reg) {
-    // byte *rt_get_amap(struct xlat *xlat, gaddr_t gaddr);
-    x86_emit_push_r(xlat, reg);                // gaddr
-    x86_emit_push_imm32(xlat, (uint32_t)xlat); // xlat
+    // byte *rt_get_amap(gaddr_t gaddr);
+    x86_emit_sub_r_imm32(xlat, X86_REG_ESP, 12);
+    x86_emit_push_r(xlat, reg); // gaddr
     x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_get_amap);
     x86_emit_call_r(xlat, X86_REG_EAX);
-    x86_emit_add_r_imm8(xlat, X86_REG_ESP, 8);
+    x86_emit_add_r_imm8(xlat, X86_REG_ESP, 16);
     x86_emit_jmp_rm32(xlat, X86_REG_EAX);
 }
 

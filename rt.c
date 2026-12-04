@@ -1,10 +1,26 @@
 #include "rt.h"
 #include "util.h"
 
-byte *rt_get_amap(struct xlat *xlat, gaddr_t gaddr) {
+struct mm *rt_mm;
+struct cpu *rt_cpu;
+struct xlat *rt_xlat;
+struct hargs *rt_hargs;
+
+void rt_init(struct mm *mm, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs) {
+    rt_mm = mm;
+    rt_cpu = cpu;
+    rt_xlat = xlat;
+    rt_hargs = hargs;
+}
+
+byte *rt_get_amap(gaddr_t gaddr) {
     byte *haddr = NULL;
-    xlat_get_amap(xlat, gaddr, &haddr);
-    if (!haddr) fatal("Runtime jump to untranslated haddr=0x%08x, gaddr=0x%08x", (uint32_t)haddr, gaddr);
+    xlat_get_amap(rt_xlat, gaddr, &haddr);
+    if (!haddr) {
+        if (!xlat_in_range(rt_xlat, gaddr)) fatal("Runtime jump to out-of-range haddr=0x%08x, gaddr=0x%08x", (uint32_t)haddr, gaddr);
+        haddr = rt_xlat->xbuf + rt_xlat->xbuf_used;
+        xlat_run(rt_mm, rt_cpu, rt_xlat, gaddr, rt_hargs);
+    }
     return haddr;
 }
 
