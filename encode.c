@@ -3,7 +3,11 @@
 #include "x86.h"
 #include "rt.h"
 
-static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+// Computes the second operand (immediate, shifted register, or register-shifted register).
+// Used by data-processing instructions, and by load/store instructions for the offset.
+// EDX := second operand after shift
+// ECX := carry flag after shift
+static void encode_operand2(struct xlat *xlat, struct intr *intr, struct cpu *cpu) {
     switch (intr->opkind) {
     case OPKIND_IMM:
         x86_emit_mov_r_imm32(xlat, X86_REG_EDX, intr->imm);
@@ -46,6 +50,21 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_pop_r(xlat, X86_REG_ECX);
         break;
     }
+}
+
+// Jumps to the guest address in EDX through the address map. Does not return.
+static void encode_jump(struct xlat *xlat) {
+    // byte *rt_get_amap(struct xlat *xlat, gaddr_t gaddr);
+    x86_emit_push_r(xlat, X86_REG_EDX);        // gaddr
+    x86_emit_push_imm32(xlat, (uint32_t)xlat); // xlat
+    x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_get_amap);
+    x86_emit_call_r(xlat, X86_REG_EAX);
+    x86_emit_add_r_imm8(xlat, X86_REG_ESP, 8);
+    x86_emit_jmp_rm32(xlat, X86_REG_EAX);
+}
+
+static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+    encode_operand2(xlat, intr, cpu);
 
     // EDX holds second operand after shift
     // ECX holds the carry flag after shift
@@ -186,6 +205,11 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_setcc_m8(xlat, X86_CC_S, &cpu->apsr_n);
         x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);
     }
+
+    if (intr->flags & INTR_FLAGS_WRITE_PC) {
+        x86_emit_mov_r_r(xlat, X86_REG_EDX, X86_REG_EAX);
+        encode_jump(xlat);
+    }
 }
 
 static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
@@ -196,26 +220,42 @@ static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cp
 }
 
 static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+    encode_operand2(xlat, intr, cpu);
+
+    // EDX holds the offset
+
+    x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+    if (intr->flags & INTR_FLAGS_LDST_ADD)
+        x86_emit_add_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+    else
+        x86_emit_sub_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+    if (intr->flags & INTR_FLAGS_LDST_INDEX)
+        x86_emit_mov_r_r(xlat, X86_REG_ECX, X86_REG_EAX);
+    else
+        x86_emit_mov_r_m32(xlat, X86_REG_ECX, &cpu->reg[intr->srcn_reg]);
+    x86_emit_add_r_imm32(xlat, X86_REG_ECX, (uint32_t)mm->base); // guest -> host
+
+    // EAX holds the offset address (guest), used for writeback
+    // ECX holds the transfer address (host)
+
     switch (intr->opcode) {
     case LOADSTORE_LDR:
-        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
-        if (intr->flags & INTR_FLAGS_LDST_ADD)
-            x86_emit_add_r_imm32(xlat, X86_REG_EAX, intr->imm);
-        else
-            x86_emit_sub_r_imm32(xlat, X86_REG_EAX, intr->imm);
-        if (intr->flags & INTR_FLAGS_LDST_INDEX)
-            x86_emit_mov_r_r(xlat, X86_REG_ECX, X86_REG_EAX);
-        else
-            x86_emit_mov_r_m32(xlat, X86_REG_ECX, &cpu->reg[intr->srcn_reg]);
-        x86_emit_add_r_imm32(xlat, X86_REG_ECX, (uint32_t)mm->base); // guest -> host
         x86_emit_mov_r_rm32(xlat, X86_REG_EDX, X86_REG_ECX);
         if (intr->flags & INTR_FLAGS_WRITEBACK)
             x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
+        if (intr->flags & INTR_FLAGS_WRITE_PC)
+            encode_jump(xlat);
+        break;
+    case LOADSTORE_STR:
+        x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dest_reg]);
+        x86_emit_mov_rm32_r(xlat, X86_REG_ECX, X86_REG_EDX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
         break;
     default:
+        fatal("Cannot encode insn: gmeta=0x%08x, family='LOADSTORE', name='%s'", intr->gaddr, intr->name);
         break;
-    fatal("Cannot encode insn: gmeta=0x%08x, family='LOADSTORE', name='%s'", intr->gaddr, intr->name);
     }
 }
 
@@ -232,7 +272,31 @@ static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct m
             }
         }
         x86_emit_sub_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // host -> guest
-        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        break;
+    case LOADSTOREMULTI_LDMIA:
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_add_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // guest -> host
+        for (int i = 0; i <= 14; i++) {
+            if (intr->reg_list & (1u << i)) {
+                x86_emit_mov_r_rm32(xlat, X86_REG_ECX, X86_REG_EAX);
+                x86_emit_mov_m32_r(xlat, &cpu->reg[i], X86_REG_ECX);
+                x86_emit_add_r_imm8(xlat, X86_REG_EAX, 4);
+            }
+        }
+        // PC is loaded last, and only written after the writeback
+        if (intr->reg_list & (1u << CPU_REG_PC)) {
+            x86_emit_mov_r_rm32(xlat, X86_REG_EDX, X86_REG_EAX);
+            x86_emit_add_r_imm8(xlat, X86_REG_EAX, 4);
+        }
+        x86_emit_sub_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // host -> guest
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        if (intr->reg_list & (1u << CPU_REG_PC)) {
+            x86_emit_mov_m32_r(xlat, &cpu->reg[CPU_REG_PC], X86_REG_EDX);
+            encode_jump(xlat);
+        }
         break;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='LOADSTOREMULTI', name='%s'", intr->gaddr, intr->name);
@@ -247,6 +311,7 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
         target_gaddr = intr->gaddr + 8 + intr->imm;
         if (!ga_thumb((gmeta_t)intr->imm)) target_gaddr &= ~2u;
         x86_emit_mov_r_imm32(xlat, X86_REG_EDX, target_gaddr);
+        xlat_add_todo(xlat, target_gaddr);
         if (hargs->flags & HARGS_DEBUG) debug("Immediate jump to gaddr 0x%08x", target_gaddr);
         break;
     case OPKIND_REG:
@@ -260,6 +325,9 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
     // EDX holds the target guest address
 
     switch (intr->opcode) {
+    case BRANCH_B:
+        encode_jump(xlat);
+        break;
     case BRANCH_BL:
         x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[CPU_REG_PC]);
         if (intr->flags & INTR_FLAGS_THUMB)
@@ -267,13 +335,7 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
         else
             x86_emit_sub_r_imm32(xlat, X86_REG_EAX, 4u);
         x86_emit_mov_m32_r(xlat, &cpu->reg[CPU_REG_LR], X86_REG_EAX);
-        // void rt_get_amap(struct xlat *xlat, gaddr_t gaddr);
-        x86_emit_push_r(xlat, X86_REG_EDX);        // gaddr
-        x86_emit_push_imm32(xlat, (uint32_t)xlat); // xlat
-        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_get_amap);
-        x86_emit_call_r(xlat, X86_REG_EAX);
-        x86_emit_add_r_imm8(xlat, X86_REG_ESP, 8);
-        x86_emit_jmp_rm32(xlat, X86_REG_EAX);
+        encode_jump(xlat);
         break;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='BRANCH', name='%s'", intr->gaddr, intr->name);

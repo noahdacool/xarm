@@ -39,6 +39,10 @@ static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__
     return xlat;
 }
 
+static int xlat_in_range(struct xlat *xlat, gaddr_t gaddr) {
+    return (gaddr - xlat->xbuf_off) / MIN_INSTR_SIZE < xlat->nmap;
+}
+
 static void xlat_add_amap(struct xlat *xlat, gaddr_t gaddr, byte *haddr) {
     size_t idx = (gaddr - xlat->xbuf_off) / MIN_INSTR_SIZE;
     if (idx >= xlat->nmap) fatal("Address 0x%08x out of translation range", gaddr);
@@ -51,7 +55,11 @@ void xlat_get_amap(struct xlat *xlat, gaddr_t gaddr, byte **haddr) {
     *haddr = xlat->amap[idx];
 }
 
-static void xlat_add_todo(struct xlat *xlat, gmeta_t gmeta) {
+void xlat_add_todo(struct xlat *xlat, gmeta_t gmeta) {
+    if (!xlat_in_range(xlat, gaddr_of(gmeta))) {
+        warning("Ignoring translation target 0x%08x outside the code range", gaddr_of(gmeta));
+        return;
+    }
     if (xlat->ntodo == xlat->todo_cap) {
         xlat->todo_cap *= 2;
         xlat->todo = realloc(xlat->todo, xlat->todo_cap * sizeof(*xlat->todo));
@@ -127,6 +135,11 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
                 debug("Successfully translated run");
                 debug_color(COLOR_DEFAULT);
             };
+            break;
+        }
+
+        if (!xlat_in_range(xlat, gaddr_of(gmeta))) {
+            if (hargs->flags & HARGS_DEBUG) debug("Run reached the end of the code range at gaddr 0x%08x", gaddr_of(gmeta));
             break;
         }
     }

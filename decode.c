@@ -70,6 +70,12 @@ static uint8_t bit_count(uint32_t val) {
     return count;
 }
 
+// Manual P.5.3 - SignExtend
+static uint32_t sign_extend(uint32_t val, int nbits) {
+    uint32_t sign = 1u << (nbits - 1);
+    return (val ^ sign) - sign;
+}
+
 // This instruction appears to be valid, but it not yet supported by the decoder.
 static void unimplemented(uint32_t insn __attribute__((unused)), struct intr *intr, const char* name) {
     intr->status = INTR_STATUS_UNIMPLEMENTED;
@@ -626,6 +632,26 @@ static void decode_a_8_8_17_a1(uint32_t insn, struct intr *intr) {
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.18 - B
+//   - B<c> <label>
+//   - cond 1010 imm24
+static void decode_a_8_8_18_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 24) != 0b1010) {
+        impossible(insn, intr, "B");
+        return;
+    }
+
+    uint32_t imm24 = bits(insn, 23,  0);
+
+    intr->name      = "B";
+    intr->family    = INTR_FAM_BRANCH;
+    intr->opcode    = BRANCH_B;
+    intr->opkind    = OPKIND_IMM;
+    intr->imm       = sign_extend(imm24 << 2, 26);
+
+    intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
 // Manual A8.8.21 - BIC (immediate)
 //   - BIC{S}<c> <Rd>, <Rn>, #<const>
 //   - cond 00 1 1110 S Rn Rd imm12
@@ -751,7 +777,8 @@ static void decode_a_8_8_25_a1(uint32_t insn, struct intr *intr) {
     intr->family    = INTR_FAM_BRANCH;
     intr->opcode    = BRANCH_BL;
     intr->opkind    = OPKIND_IMM;
-    intr->imm       = imm24 << 2;
+    intr->imm       = sign_extend(imm24 << 2, 26);
+    intr->link      = 1;
 
     intr->flags |= INTR_FLAGS_WRITE_PC;
 }
@@ -772,7 +799,8 @@ static void decode_a_8_8_25_a2(uint32_t insn, struct intr *intr) {
     intr->family    = INTR_FAM_BRANCH;
     intr->opcode    = BRANCH_BL;
     intr->opkind    = OPKIND_IMM;
-    intr->imm       = (imm24 << 2) | (h << 1) | 1;
+    intr->imm       = sign_extend((imm24 << 2) | (h << 1), 26) | 1;
+    intr->link      = 1;
 
     intr->flags |= INTR_FLAGS_WRITE_PC;
 }
@@ -796,6 +824,27 @@ static void decode_a_8_8_26_a1(uint32_t insn, struct intr *intr) {
     intr->name     = "BLX (register)";
     intr->family   = INTR_FAM_BRANCH;
     intr->opcode   = BRANCH_BL;
+    intr->opkind   = OPKIND_REG;
+    intr->srcm_reg = rm;
+    intr->link     = 1;
+
+    intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.27 - BX
+//   - BX<c> <Rm>
+//   - cond 0001 0010 1111 1111 1111 0001 Rm
+static void decode_a_8_8_27_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 4) != 0b000100101111111111110001) {
+        impossible(insn, intr, "BX");
+        return;
+    }
+
+    uint32_t rm = bits(insn, 3, 0);
+
+    intr->name     = "BX";
+    intr->family   = INTR_FAM_BRANCH;
+    intr->opcode   = BRANCH_B;
     intr->opkind   = OPKIND_REG;
     intr->srcm_reg = rm;
 
@@ -1086,6 +1135,63 @@ static void decode_a_8_8_48_a1(uint32_t insn, struct intr *intr) {
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.132 - POP (ARM) A1
+//   - POP<c> <registers>
+//   - cond 100010 1 1 1101 register_list(16)
+static void decode_a_8_8_132_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 16) != 0b100010111101) {
+        impossible(insn, intr, "POP (ARM) A1");
+        return;
+    }
+
+    uint32_t reg_list = bits(insn, 15, 0);
+
+    if (bit_count(reg_list) < 2) {
+        unimplemented(insn, intr, "LDM/LDMIA/LDMFD");
+        return;
+    }
+
+    if (bit(reg_list, CPU_REG_SP)) {
+        unpredictable(insn, intr, "POP (ARM) A1");
+        return;
+    }
+
+    intr->name     = "POP (ARM) A1";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_LDMIA;
+    intr->srcn_reg = CPU_REG_SP;
+    intr->reg_list = reg_list;
+
+    intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (bit(reg_list, CPU_REG_PC)) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.132 - POP (ARM) A2
+//   - POP<c> <registers>
+//   - cond 0100 1001 1101 Rt 0000 0000 0100
+static void decode_a_8_8_132_a2(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 16) != 0b010010011101 || bits(insn, 11, 0) != 0b000000000100) {
+        impossible(insn, intr, "POP (ARM) A2");
+        return;
+    }
+
+    uint32_t rt = bits(insn, 15, 12);
+
+    if (rt == CPU_REG_SP) {
+        unpredictable(insn, intr, "POP (ARM) A2");
+        return;
+    }
+
+    intr->name     = "POP (ARM) A2";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_LDMIA;
+    intr->srcn_reg = CPU_REG_SP;
+    intr->reg_list = 1u << rt;
+
+    intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (rt == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
 // Manual A8.8.63 - LDR (immediate, ARM)
 //   - LDR<c> <Rt>, [<Rn>{, #+/-<imm12>}]
 //   - LDR<c> <Rt>, [<Rn>], #+/-<imm12>
@@ -1115,7 +1221,7 @@ static void decode_a_8_8_63_a1(uint32_t insn, struct intr *intr) {
     }
 
     if (rn == 0b1101 && p == 0 && u == 1 && imm12 == 0b000000000100) {
-        impossible(insn, intr, "SEE POP");
+        decode_a_8_8_132_a2(insn, intr);
         return;
     }
 
@@ -1132,9 +1238,10 @@ static void decode_a_8_8_63_a1(uint32_t insn, struct intr *intr) {
     intr->srcn_reg  = rn;
     intr->imm       = imm12;
 
-    if (p)       intr->flags |= INTR_FLAGS_LDST_INDEX;
-    if (u)       intr->flags |= INTR_FLAGS_LDST_ADD;
-    if (!p || w) intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (p)                intr->flags |= INTR_FLAGS_LDST_INDEX;
+    if (u)                intr->flags |= INTR_FLAGS_LDST_ADD;
+    if (!p || w)          intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (rt == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
 // Manual A8.8.64 - LDR (literal)
@@ -1160,7 +1267,58 @@ static void decode_a_8_8_64_a1(uint32_t insn, struct intr *intr) {
     intr->imm       = imm12;
 
     intr->flags |= INTR_FLAGS_LDST_INDEX;
-    if (u) intr->flags |= INTR_FLAGS_LDST_ADD;
+    if (u)                intr->flags |= INTR_FLAGS_LDST_ADD;
+    if (rt == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.66 - LDR (register, ARM)
+//   - LDR<c> <Rt>, [<Rn>,+/-<Rm>{, <shift>}]{!}
+//   - LDR<c> <Rt>, [<Rn>],+/-<Rm>{, <shift>}
+//   - cond 011 P U 0 W 1 Rn Rt imm5 type(2) 0 Rm
+static void decode_a_8_8_66_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 25) != 0b011 || bit(insn, 22) != 0 || bit(insn, 20) != 1 || bit(insn, 4) != 0) {
+        impossible(insn, intr, "LDR (register, ARM)");
+        return;
+    }
+
+    uint32_t p    = bit (insn, 24);
+    uint32_t u    = bit (insn, 23);
+    uint32_t w    = bit (insn, 21);
+    uint32_t rn   = bits(insn, 19, 16);
+    uint32_t rt   = bits(insn, 15, 12);
+    uint32_t imm5 = bits(insn, 11,  7);
+    uint32_t type = bits(insn,  6,  5);
+    uint32_t rm   = bits(insn,  3,  0);
+
+    if (p == 0 && w == 1) {
+        impossible(insn, intr, "SEE LDRT");
+        return;
+    }
+
+    if (rm == CPU_REG_PC ||
+        ((w || !p) && (rn == CPU_REG_PC || rn == rt))) {
+        unpredictable(insn, intr, "LDR (register, ARM)");
+        return;
+    }
+
+    uint32_t amt = imm5;
+    enum shft_type shft_type = decode_imm_shift(type, &amt);
+
+    intr->name      = "LDR (register, ARM)";
+    intr->family    = INTR_FAM_LOADSTORE;
+    intr->opcode    = LOADSTORE_LDR;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rt;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->shft_amt  = amt;
+    intr->shft_type = shft_type;
+    intr->imm       = imm5;
+
+    if (p)                intr->flags |= INTR_FLAGS_LDST_INDEX;
+    if (u)                intr->flags |= INTR_FLAGS_LDST_ADD;
+    if (!p || w)          intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (rt == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
 // Manual A8.8.94 - LSL (immediate)
@@ -1629,6 +1787,31 @@ static void decode_a_8_8_133_a1(uint32_t insn, struct intr *intr) {
     intr->flags |= INTR_FLAGS_WRITEBACK;
 }
 
+// Manual A8.8.133 - PUSH A2
+//   - PUSH<c> <registers>
+//   - cond 0101 0010 1101 Rt 0000 0000 0100
+static void decode_a_8_8_133_a2(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 16) != 0b010100101101 || bits(insn, 11, 0) != 0b000000000100) {
+        impossible(insn, intr, "PUSH A2");
+        return;
+    }
+
+    uint32_t rt = bits(insn, 15, 12);
+
+    if (rt == CPU_REG_SP) {
+        unpredictable(insn, intr, "PUSH A2");
+        return;
+    }
+
+    intr->name     = "PUSH A2";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_STMDB;
+    intr->srcn_reg = CPU_REG_SP;
+    intr->reg_list = 1u << rt;
+
+    intr->flags |= INTR_FLAGS_WRITEBACK;
+}
+
 // Manual A8.8.149 - ROR (immediate)
 //   - ROR{S}<c> <Rd>, <Rm>, #<imm>
 //   - cond 00 0 1101 S 0000 Rd imm5 110 Rm
@@ -2059,6 +2242,52 @@ static void decode_a_8_8_163_a1(uint32_t insn, struct intr *intr) {
     intr->shft_type = shft_type;
 
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.204 - STR (immediate, ARM)
+//   - STR<c> <Rt>, [<Rn>{, #+/-<imm12>}]
+//   - STR<c> <Rt>, [<Rn>], #+/-<imm12>
+//   - STR<c> <Rt>, [<Rn>, #+/-<imm12>]!
+//   - cond 010 P U 0 W 0 Rn Rt imm12
+static void decode_a_8_8_204_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 25) != 0b010 || bit(insn, 22) != 0 || bit(insn, 20) != 0) {
+        impossible(insn, intr, "STR (immediate, ARM)");
+        return;
+    }
+
+    uint32_t p     = bit (insn, 24);
+    uint32_t u     = bit (insn, 23);
+    uint32_t w     = bit (insn, 21);
+    uint32_t rn    = bits(insn, 19, 16);
+    uint32_t rt    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (p == 0 && w == 1) {
+        impossible(insn, intr, "SEE STRT");
+        return;
+    }
+
+    if (rn == 0b1101 && p == 1 && u == 0 && w == 1 && imm12 == 0b000000000100) {
+        decode_a_8_8_133_a2(insn, intr);
+        return;
+    }
+
+    if ((w || !p) && (rn == CPU_REG_PC || rn == rt)) {
+        unpredictable(insn, intr, "STR (immediate, ARM)");
+        return;
+    }
+
+    intr->name      = "STR (immediate, ARM)";
+    intr->family    = INTR_FAM_LOADSTORE;
+    intr->opcode    = LOADSTORE_STR;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rt;
+    intr->srcn_reg  = rn;
+    intr->imm       = imm12;
+
+    if (p)       intr->flags |= INTR_FLAGS_LDST_INDEX;
+    if (u)       intr->flags |= INTR_FLAGS_LDST_ADD;
+    if (!p || w) intr->flags |= INTR_FLAGS_WRITEBACK;
 }
 
 // Manual A8.8.225 - SUB (SP minus immediate)
@@ -2690,7 +2919,7 @@ static void decode_a_5_2_12(uint32_t insn, struct intr *intr) {
     else if (op2 == 0b000 && b == 0 && BC(op, 01) && BC(op1, xx01)) unimplemented(insn, intr, "MSR (register, system level)");
     else if (op2 == 0b000 && b == 0 && BC(op, 01) && BC(op1, xx1x)) unimplemented(insn, intr, "MSR (register, system level)");
     else if (op2 == 0b000 && b == 0 && BC(op, 11))                  unimplemented(insn, intr, "MSR (register, system level)");
-    else if (op2 == 0b001           && BC(op, 01))                  unimplemented(insn, intr, "BX");
+    else if (op2 == 0b001           && BC(op, 01))                  decode_a_8_8_27_a1(insn, intr);
     else if (op2 == 0b001           && BC(op, 11))                  unimplemented(insn, intr, "CLZ");
     else if (op2 == 0b010           && BC(op, 01))                  unimplemented(insn, intr, "BXJ");
     else if (op2 == 0b011           && BC(op, 01))                  decode_a_8_8_26_a1(insn, intr);
@@ -2899,13 +3128,13 @@ static void decode_a_5_3(uint32_t insn, struct intr *intr) {
     uint32_t op1 = bits(insn, 24, 20);
     uint32_t rn =  bits(insn, 19, 16);
     uint32_t b =   bit (insn, 4);
-    if      (a == 0 && BC(op1, xx0x0) && BC(op1, !0x010))                           unimplemented(insn, intr, "STR (immediate, ARM)");
+    if      (a == 0 && BC(op1, xx0x0) && BC(op1, !0x010))                           decode_a_8_8_204_a1(insn, intr);
     else if (a == 1 && BC(op1, xx0x0) && BC(op1, !0x010) && b == 0)                 unimplemented(insn, intr, "STR (register)");
     else if (a == 0 && BC(op1, 0x010))                                              unimplemented(insn, intr, "STRT");
     else if (a == 1 && BC(op1, 0x010)                    && b == 0)                 unimplemented(insn, intr, "STRT");
     else if (a == 0 && BC(op1, xx0x1) && BC(op1, !0x011)           && rn != 0b1111) decode_a_8_8_63_a1(insn, intr);
     else if (a == 0 && BC(op1, xx0x1) && BC(op1, !0x011)           && rn == 0b1111) decode_a_8_8_64_a1(insn, intr);
-    else if (a == 1 && BC(op1, xx0x1) && BC(op1, !0x011) && b == 0)                 unimplemented(insn, intr, "LDR (register, ARM)");
+    else if (a == 1 && BC(op1, xx0x1) && BC(op1, !0x011) && b == 0)                 decode_a_8_8_66_a1(insn, intr);
     else if (a == 0 && BC(op1, 0x011))                                              unimplemented(insn, intr, "LDRT");
     else if (a == 1 && BC(op1, 0x011)                    && b == 0)                 unimplemented(insn, intr, "LDRT");
     else if (a == 0 && BC(op1, xx1x0) && BC(op1, !0x110))                           unimplemented(insn, intr, "STRB (immediate, ARM)");
@@ -2962,7 +3191,7 @@ static void decode_a_5_5(uint32_t insn, struct intr *intr) {
     else if (BC(op, 0010x0))                           unimplemented(insn, intr, "STM (STMIA, STMEA)");
     else if (BC(op, 001001))                           unimplemented(insn, intr, "LDM/LDMIA/LDMFD");
     else if (BC(op, 001011)           && rn != 0b1101) unimplemented(insn, intr, "LDM/LDMIA/LDMFD");
-    else if (BC(op, 001011)           && rn == 0b1101) unimplemented(insn, intr, "POP (ARM)");
+    else if (BC(op, 001011)           && rn == 0b1101) decode_a_8_8_132_a1(insn, intr);
     else if (BC(op, 010000))                           unimplemented(insn, intr, "STMDB (STMFD)");
     else if (BC(op, 010010)           && rn != 0b1101) unimplemented(insn, intr, "STMDB (STMFD)");
     else if (BC(op, 010010)           && rn == 0b1101) decode_a_8_8_133_a1(insn, intr);
@@ -2972,7 +3201,7 @@ static void decode_a_5_5(uint32_t insn, struct intr *intr) {
     else if (BC(op, 0xx1x0))                           unimplemented(insn, intr, "STM (User registers)");
     else if (BC(op, 0xx1x1) && r == 0)                 unimplemented(insn, intr, "LDM (User registers)");
     else if (BC(op, 0xx1x1) && r == 1)                 unimplemented(insn, intr, "LDM (exception return)");
-    else if (BC(op, 10xxxx))                           unimplemented(insn, intr, "B");
+    else if (BC(op, 10xxxx))                           decode_a_8_8_18_a1(insn, intr);
     else if (BC(op, 11xxxx))                           decode_a_8_8_25_a1(insn, intr);
     else unknown(insn, intr, "Branch, branch with link, and block data transfer");
 }

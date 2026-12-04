@@ -42,6 +42,7 @@ void x86_emit_add_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32);
 void x86_emit_adc_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32);
 void x86_emit_add_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
 void x86_emit_add_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32);
+void x86_emit_add_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs);
 void x86_emit_sub_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs);
 void x86_emit_sub_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32);
 void x86_emit_sbb_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs);

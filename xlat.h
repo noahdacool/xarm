@@ -42,4 +42,5 @@ struct xlat {
 
 void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs);
 void xlat_get_amap(struct xlat *xlat, gaddr_t gaddr, byte **haddr);
+void xlat_add_todo(struct xlat *xlat, gmeta_t gmeta);
 void xlat_add_fixup(struct xlat *xlat, haddr_t *fixup_site, gaddr_t target_gaddr);

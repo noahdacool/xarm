@@ -238,6 +238,15 @@ void x86_emit_add_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32) {
     asm_line(xlat, at, "add %s, 0x%x", R32(r), imm32);
 }
 
+void x86_emit_add_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs) {
+    size_t at = xlat->xbuf_used;
+    check_r32(rd, __func__);
+    check_r32(rs, __func__);
+    emit8(xlat, 0x01); // add r/m32, r32  (rd += rs)
+    emit_modrm_reg(xlat, rs, rd);
+    asm_line(xlat, at, "add %s, %s", R32(rd), R32(rs));
+}
+
 void x86_emit_sub_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs) {
     size_t at = xlat->xbuf_used;
     check_r32(rd, __func__);

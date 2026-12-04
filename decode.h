@@ -71,6 +71,8 @@ enum intr_opcode {
     LOADSTOREMULTI_LDMDA,
     LOADSTOREMULTI_LDMDB,
     LOADSTORE_LDR,
+    LOADSTORE_STR,
+    BRANCH_B,
     BRANCH_BL,
 };
 
