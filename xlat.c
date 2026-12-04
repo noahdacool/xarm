@@ -117,6 +117,8 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
             break;
         }
 
+
+        x86_next_insn(intr.gaddr, intr.name);
         encode(xlat, &intr, mm, cpu, hargs);
 
         gmeta += intr.insn_sz;
