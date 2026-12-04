@@ -25,6 +25,8 @@ void debug_color(enum color color);
 
 const char *format_bytes(char *buf, const byte *data, size_t nbytes);
 
+#define MEM "[0x%08x]"
+
 gaddr_t gaddr_of(gmeta_t gmeta);
 uint8_t ga_thumb(gmeta_t gmeta);
 gmeta_t to_gmeta(gaddr_t gaddr, uint8_t thumb);

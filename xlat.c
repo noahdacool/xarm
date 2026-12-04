@@ -88,7 +88,7 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
         char buf[intr.insn_sz * 3 + 1];
         switch (intr.status) {
         case INTR_STATUS_OK:
-            if (hargs->flags & HARGS_DEBUG) debug("Translated instruction: gmeta=0x%08x, insn='%s', name='%s'", gmeta, format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
+            if (hargs->flags & HARGS_DEBUG) debug("Translated instruction: gmeta=0x%08x, haddr=0x%08x, insn='%s', name='%s'", gmeta, (uint32_t)(xlat->xbuf + xlat->xbuf_used), format_bytes(buf, mm->base + gaddr_of(gmeta), intr.insn_sz), intr.name);
             xlat->debug.ninsn_translated++;
             break;
         case INTR_STATUS_UNIMPLEMENTED:
@@ -136,6 +136,8 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
     for (size_t i = 0; i < elf->nregions; i++) xlat_add_todo(xlat, elf->regions[i]);
     for (size_t i = 0; i < elf->nfuncs; i++) xlat_add_todo(xlat, elf->funcs[i]);
 
+    x86_init(hargs);
+
     gmeta_t todo;
     while (xlat_get_todo(xlat, &todo)) {
 
@@ -170,6 +172,8 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
         debug("  Instructions total: %zu", xlat->debug.ninsn_total);
         debug("  Instructions skipped: %zu", xlat->debug.ninsn_skipped);
     }
+
+    x86_fini();
 }
 
 __attribute__((noreturn))
@@ -193,6 +197,5 @@ void xlat_execute(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *
 void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs) {
     struct xlat *xlat = xlat_init(elf, hargs);
     xlat_all(mm, elf, cpu, xlat, hargs);
-    x86_fini(); // flush the assembly listing; xlat_execute never returns
     xlat_execute(mm, elf, cpu, xlat, hargs);
 }

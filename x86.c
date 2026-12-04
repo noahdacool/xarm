@@ -114,11 +114,18 @@ static uint32_t addr32(const void *p) {
 /* ---- assembly listing ---- */
 
 static FILE *asm_out; // NULL when -a was not given or the file could not be opened
+gaddr_t next_insn;
 
 void x86_init(struct hargs *hargs) {
     if (!hargs->asm_path) return;
     asm_out = fopen(hargs->asm_path, "w");
     if (!asm_out) warning("Cannot open assembly output file '%s'; continuing without it", hargs->asm_path);
+    next_insn = 0;
+    fprintf(asm_out, "gaddr     : haddr     : assembly\n");
+}
+
+void x86_next_insn(gaddr_t gaddr) {
+    next_insn = gaddr;
 }
 
 void x86_fini(void) {
@@ -131,6 +138,12 @@ void x86_fini(void) {
 __attribute__((format(printf, 3, 4)))
 static void asm_line(struct xlat *xlat, size_t at, const char *format, ...) {
     if (!asm_out) return;
+    if (next_insn) {
+        fprintf(asm_out, "\n0x%08x: ", next_insn);
+        next_insn = 0;
+    } else {
+        fprintf(asm_out, "          : ");
+    }
     fprintf(asm_out, "0x%08x: ", addr32(xlat->xbuf + at));
     va_list args;
     va_start(args, format);
@@ -138,8 +151,6 @@ static void asm_line(struct xlat *xlat, size_t at, const char *format, ...) {
     va_end(args);
     fputc('\n', asm_out);
 }
-
-#define MEM "[0x%08x]"
 
 /* ---- ModRM helpers ---- */
 

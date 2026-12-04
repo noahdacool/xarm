@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include "util.h"
 #include "xlat.h"
-#include "x86.h"
 
 struct hargs *parse_args(int argc, char *argv[]) {
     struct hargs *hargs = calloc(1, sizeof(struct hargs));
@@ -46,7 +45,6 @@ struct hargs *parse_args(int argc, char *argv[]) {
 
 int main(int argc, char *argv[]) {
     struct hargs *hargs = parse_args(argc, argv);
-    x86_init(hargs);
     struct mm *mm = mm_init(hargs);
     struct elf *elf = elf_load(mm, hargs);
     struct cpu *cpu = proc_setup(mm, elf, hargs);

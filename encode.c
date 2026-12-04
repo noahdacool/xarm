@@ -376,6 +376,8 @@ static void encode_condition(struct xlat *xlat, struct intr *intr, struct cpu *c
 
 void encode(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu, struct hargs *hargs) {
 
+    x86_next_insn(intr->gaddr);
+
     x86_emit_mov_m32_imm32(xlat, &cpu->reg[CPU_REG_PC], intr->gaddr + 8);
 
     if (intr->status != INTR_STATUS_OK) {
