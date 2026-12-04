@@ -244,7 +244,7 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
     gaddr_t target_gaddr;
     switch (intr->opkind) {
     case OPKIND_IMM:
-        target_gaddr = cpu->reg[CPU_REG_PC] + intr->imm;
+        target_gaddr = intr->gaddr + 8 + intr->imm;
         if (!ga_thumb((gmeta_t)intr->imm)) target_gaddr &= ~2u;
         x86_emit_mov_r_imm32(xlat, X86_REG_EDX, target_gaddr);
         if (hargs->flags & HARGS_DEBUG) debug("Immediate jump to gaddr 0x%08x", target_gaddr);
@@ -272,7 +272,7 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
         x86_emit_push_imm32(xlat, (uint32_t)xlat); // xlat
         x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_get_amap);
         x86_emit_call_r(xlat, X86_REG_EAX);
-        x86_emit_sub_r_imm8(xlat, X86_REG_ESP, 8);
+        x86_emit_add_r_imm8(xlat, X86_REG_ESP, 8);
         x86_emit_jmp_rm32(xlat, X86_REG_EAX);
         break;
     default:
