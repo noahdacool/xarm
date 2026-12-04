@@ -117,7 +117,6 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
             break;
         }
 
-
         x86_next_insn(intr.gaddr, intr.name);
         encode(xlat, &intr, mm, cpu, hargs);
 
@@ -185,7 +184,8 @@ void xlat_execute(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *
     if (!entry) fatal("Failed to find translated entry point for gaddr=0x%08x", elf->entry);
     if (hargs->flags & HARGS_DEBUG) debug("Executing translated program at gaddr=0x%08x, haddr=%p", elf->entry, entry);
 
-    mprotect(mm->base, mm->size, PROT_READ | PROT_EXEC);
+    mprotect(mm->base, mm->size, PROT_READ | PROT_WRITE);
+    mprotect(xlat->xbuf, xlat->xbuf_sz, PROT_READ | PROT_EXEC);
     __asm__ volatile(
         "andl $-16, %%esp\n\t"     /* align the host stack */
         "jmp  *%%eax"              /* never returns        */

@@ -83,8 +83,8 @@ struct cpu *proc_setup(struct mm *mm, const struct elf *elf, const struct hargs 
 
     struct cpu *cpu = calloc(1, sizeof(struct cpu));
     if (!cpu) fatal("Out of memory");
-    cpu->reg[13] = sp;
-    cpu->reg[15] = elf->entry;
+    cpu->reg[CPU_REG_SP] = sp;
+    cpu->reg[CPU_REG_PC] = elf->entry;
 
     return cpu;
 }
