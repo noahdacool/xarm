@@ -7,6 +7,8 @@
 #define INTR_FLAGS_IMM_CARRY     (1u << 3)
 #define INTR_FLAGS_SET_FLAGS     (1u << 4)
 #define INTR_FLAGS_WRITEBACK     (1u << 5)
+#define INTR_FLAGS_LDST_ADD      (1u << 6)
+#define INTR_FLAGS_LDST_INDEX    (1u << 7)
 
 #define COND_EQ 0b0000
 #define COND_NE 0b0001
@@ -68,6 +70,7 @@ enum intr_opcode {
     LOADSTOREMULTI_LDMIB,
     LOADSTOREMULTI_LDMDA,
     LOADSTOREMULTI_LDMDB,
+    LOADSTORE_LDR,
 };
 
 enum intr_opkind {

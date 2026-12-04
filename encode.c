@@ -3,7 +3,7 @@
 #include "x86.h"
 #include "rt.h"
 
-static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
+static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
     switch (intr->opkind) {
     case OPKIND_IMM:
         x86_emit_mov_r_imm32(xlat, X86_REG_EDX, intr->imm);
@@ -184,8 +184,6 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_setcc_m8(xlat, X86_CC_S, &cpu->apsr_n);
         x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);
     }
-
-    if (hargs->flags & HARGS_DEBUG) debug("Encoded instruction: gmeta=0x%08x, family='DATAPROC', name='%s'", intr->gaddr, intr->name);
 }
 
 static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
@@ -195,14 +193,31 @@ static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cp
     (void)hargs;
 }
 
-static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
+static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+    switch (intr->opcode) {
+    case LOADSTORE_LDR:
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        if (intr->flags & INTR_FLAGS_LDST_ADD)
+            x86_emit_add_r_imm32(xlat, X86_REG_EAX, intr->imm);
+        else
+            x86_emit_sub_r_imm32(xlat, X86_REG_EAX, intr->imm);
+        if (intr->flags & INTR_FLAGS_LDST_INDEX)
+            x86_emit_mov_r_r(xlat, X86_REG_ECX, X86_REG_EAX);
+        else
+            x86_emit_mov_r_m32(xlat, X86_REG_ECX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_add_r_imm32(xlat, X86_REG_ECX, (uint32_t)mm->base); // guest -> host
+        x86_emit_mov_r_rm32(xlat, X86_REG_EDX, X86_REG_ECX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
+        break;
+    default:
+        break;
     fatal("Cannot encode insn: gmeta=0x%08x, family='LOADSTORE', name='%s'", intr->gaddr, intr->name);
-    (void)xlat;
-    (void)cpu;
-    (void)hargs;
+    }
 }
 
-static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu, struct hargs *hargs) {
+static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu, struct hargs *hargs  __attribute__((unused))) {
     switch (intr->opcode) {
     case LOADSTOREMULTI_STMDB:
         x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
@@ -221,8 +236,6 @@ static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct m
         fatal("Cannot encode insn: gmeta=0x%08x, family='LOADSTOREMULTI', name='%s'", intr->gaddr, intr->name);
         break;
     }
-
-    if (hargs->flags & HARGS_DEBUG) debug("Encoded instruction: gmeta=0x%08x, family='LOADSTOREMULTI', name='%s'", intr->gaddr, intr->name);
 }
 
 static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
@@ -239,19 +252,13 @@ static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
     (void)hargs;
 }
 
-static void encode_runtime_error(struct xlat *xlat, struct intr *intr, struct cpu *cpu __attribute__((unused)), struct hargs *hargs) {
+static void encode_runtime_error(struct xlat *xlat, struct intr *intr, struct cpu *cpu __attribute__((unused)), struct hargs *hargs  __attribute__((unused))) {
     // rt_trap(uint32_t gaddr, uint32_t status, const char *name);
     x86_emit_sub_r_imm32(xlat, X86_REG_ESP, 4);
     x86_emit_push_imm32(xlat, (uint32_t)intr->name); // name
     x86_emit_push_imm32(xlat, intr->status);         // status
     x86_emit_push_imm32(xlat, intr->gaddr);          // gaddr
     x86_emit_call_abs(xlat, rt_trap);
-
-    if (hargs->flags & HARGS_DEBUG) {
-        debug_color(COLOR_YELLOW);
-        debug("Encoded instruction: gmeta=0x%08x, family='RUNTIME_ERROR', name='%s'", intr->gaddr, intr->name);
-        debug_color(COLOR_DEFAULT);
-    }
 }
 
 static void encode_condition(struct xlat *xlat, struct intr *intr, struct cpu *cpu, uint8_t **skip_addr, struct hargs *hargs __attribute((unused))) {
@@ -339,13 +346,23 @@ void encode(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu
         return;
     }
 
+    //if (intr->family == INTR_FAM_DATAPROC &&
+    //    intr->opcode == DATAPROC_ADD &&
+    //    intr->opkind == OPKIND_REG) {
+    //    debug_color(COLOR_RED);
+    //    debug("ENCODING RUNTIME ERROR instead of '%s'", intr->name);
+    //    debug_color(COLOR_DEFAULT);
+    //    encode_runtime_error(xlat, intr, cpu, hargs);
+    //    return;
+    //}
+
     uint8_t *skip_addr = NULL;
     encode_condition(xlat, intr, cpu, &skip_addr, hargs);
 
     switch (intr->family) {
     case INTR_FAM_DATAPROC:       encode_dataproc(xlat, intr, cpu, hargs); break;
     case INTR_FAM_MULTIPLY:       encode_multiply(xlat, intr, cpu, hargs); break;
-    case INTR_FAM_LOADSTORE:      encode_loadstore(xlat, intr, cpu, hargs); break;
+    case INTR_FAM_LOADSTORE:      encode_loadstore(xlat, intr, mm, cpu, hargs); break;
     case INTR_FAM_LOADSTOREMULTI: encode_loadstoremulti(xlat, intr, mm, cpu, hargs); break;
     case INTR_FAM_BRANCH:         encode_branch(xlat, intr, cpu, hargs); break;
     case INTR_FAM_SYSTEM:         encode_system(xlat, intr, cpu, hargs); break;

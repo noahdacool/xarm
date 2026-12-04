@@ -41,6 +41,9 @@ void debug_color(enum color color) {
     case COLOR_RED:     printf("\033[0;31m"); break;
     case COLOR_GREEN:   printf("\033[0;32m"); break;
     case COLOR_YELLOW:  printf("\033[0;33m"); break;
+    case COLOR_BLUE:    printf("\033[0;34m"); break;
+    case COLOR_MAGENTA: printf("\033[0;35m"); break;
+    case COLOR_CYAN:    printf("\033[0;36m"); break;
     }
 }
 

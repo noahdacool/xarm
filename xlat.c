@@ -119,7 +119,14 @@ static void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t 
         encode(xlat, &intr, mm, cpu, hargs);
 
         gmeta += intr.insn_sz;
-        if (intr.flags & INTR_FLAGS_ENDS_RUN || intr.status != INTR_STATUS_OK) break;
+        if (intr.flags & INTR_FLAGS_ENDS_RUN || intr.status != INTR_STATUS_OK) {
+            if (hargs->flags & HARGS_DEBUG && intr.status == INTR_STATUS_OK) {
+                debug_color(COLOR_GREEN);
+                debug("Successfully translated run");
+                debug_color(COLOR_DEFAULT);
+            };
+            break;
+        }
     }
 }
 
@@ -141,13 +148,9 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
         if (hargs->flags & HARGS_DEBUG) {
             if (todo == elf->entry)
             {
-                debug_color(COLOR_GREEN);
-                debug("Translating new run... (ENTRY)");
+                debug_color(COLOR_MAGENTA);
+                debug("TRANSLATING PROGRAM ENTRY POINT");
                 debug_color(COLOR_DEFAULT);
-            }
-            else
-            {
-                debug("Translating new run...");
             }
         }
 
