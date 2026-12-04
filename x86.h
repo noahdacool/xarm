@@ -32,7 +32,7 @@ enum x86_cc {
     X86_CC_G,
 };
 
-void x86_init(struct hargs *hargs);
+void x86_init(struct mm *mm, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs);
 void x86_next_insn(gaddr_t gaddr, const char *name);
 void x86_fini(void);
 

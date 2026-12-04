@@ -113,12 +113,19 @@ static uint32_t addr32(const void *p) {
 
 /* ---- assembly listing ---- */
 
-static FILE *asm_out; // NULL when -a was not given or the file could not be opened
+static FILE *asm_out = NULL; // NULL when -a was not given or the file could not be opened
+static struct mm *x86_mm;
+static struct cpu *x86_cpu;
+static struct xlat *x86_xlat;
+static struct hargs *x86_hargs;
 
-void x86_init(struct hargs *hargs) {
-    if (!hargs->asm_path) return;
-    asm_out = fopen(hargs->asm_path, "w");
-    if (!asm_out) warning("Cannot open assembly output file '%s'; continuing without it", hargs->asm_path);
+void x86_init(struct mm *mm, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs) {
+    x86_mm = mm;
+    x86_cpu = cpu;
+    x86_xlat = xlat;
+    x86_hargs = hargs;
+    if (hargs->asm_path) asm_out = fopen(hargs->asm_path, "w");
+    if (hargs->asm_path && !asm_out) warning("Cannot open assembly output file '%s'; continuing without it", hargs->asm_path);
 }
 
 void x86_next_insn(gaddr_t gaddr, const char *name) {
@@ -130,6 +137,38 @@ void x86_fini(void) {
     if (!asm_out) return;
     fclose(asm_out);
     asm_out = NULL;
+}
+
+// If the value is a known host address, return the name of the special address.
+// Otherwise, convert the address to hex string format.
+// Set 'full' when the value is always an address to add leading zeros.
+static const char *resolve_addr(const void *p, uint8_t full) {
+    static char buf[11];
+    sprintf(buf, full ? "0x%08x" : "0x%x", (uint32_t)p);
+    if      (p ==  x86_mm->base)                         return "mm->base";
+    else if (p == &x86_cpu->reg[0])                      return "r0";
+    else if (p == &x86_cpu->reg[1])                      return "r1";
+    else if (p == &x86_cpu->reg[2])                      return "r2";
+    else if (p == &x86_cpu->reg[3])                      return "r3";
+    else if (p == &x86_cpu->reg[4])                      return "r4";
+    else if (p == &x86_cpu->reg[5])                      return "r5";
+    else if (p == &x86_cpu->reg[6])                      return "r6";
+    else if (p == &x86_cpu->reg[7])                      return "r7";
+    else if (p == &x86_cpu->reg[8])                      return "r8";
+    else if (p == &x86_cpu->reg[9])                      return "r9";
+    else if (p == &x86_cpu->reg[10])                     return "r10";
+    else if (p == &x86_cpu->reg[11])                     return "r11";
+    else if (p == &x86_cpu->reg[12])                     return "r12";
+    else if (p == &x86_cpu->reg[CPU_REG_SP])             return "sp";
+    else if (p == &x86_cpu->reg[CPU_REG_LR])             return "lr";
+    else if (p == &x86_cpu->reg[CPU_REG_PC])             return "pc";
+    else if (p == &x86_cpu->apsr_n)                      return "apsr.n";
+    else if (p == &x86_cpu->apsr_z)                      return "apsr.z";
+    else if (p == &x86_cpu->apsr_c)                      return "apsr.c";
+    else if (p == &x86_cpu->apsr_v)                      return "apsr.v";
+    else if (p ==  x86_xlat->xbuf)                       return "xlat->xbuf";
+    else if (p ==  x86_xlat->xbuf + x86_xlat->xbuf_used) return "xlat->xbuf + x86_xlat->xbuf_used";
+    else return buf;
 }
 
 // Write one listing line for the instruction that starts at xbuf offset `at`.
@@ -205,7 +244,7 @@ void x86_emit_and_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     check_r32(r, __func__);
     emit8(xlat, 0x23); // and r32, r/m32
     emit_modrm_abs(xlat, r, m32);
-    asm_line(xlat, at, "and %s, " MEM, R32(r), addr32(m32));
+    asm_line(xlat, at, "and %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
 void x86_emit_add_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
@@ -213,7 +252,7 @@ void x86_emit_add_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     check_r32(r, __func__);
     emit8(xlat, 0x03); // add r32, r/m32
     emit_modrm_abs(xlat, r, m32);
-    asm_line(xlat, at, "add %s, " MEM, R32(r), addr32(m32));
+    asm_line(xlat, at, "add %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
 void x86_emit_adc_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
@@ -221,7 +260,7 @@ void x86_emit_adc_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     check_r32(r, __func__);
     emit8(xlat, 0x13); // adc r32, r/m32  (r += [m32] + CF)
     emit_modrm_abs(xlat, r, m32);
-    asm_line(xlat, at, "adc %s, " MEM, R32(r), addr32(m32));
+    asm_line(xlat, at, "adc %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
 void x86_emit_add_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
@@ -235,7 +274,7 @@ void x86_emit_add_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32) {
     size_t at = xlat->xbuf_used;
     check_r32(r, __func__);
     emit_grp1_r32_imm(xlat, GRP1_ADD, r, imm32); // add r32, imm32
-    asm_line(xlat, at, "add %s, 0x%x", R32(r), imm32);
+    asm_line(xlat, at, "add %s, %s", R32(r), resolve_addr((void *)imm32, 0));
 }
 
 void x86_emit_add_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs) {
@@ -261,7 +300,7 @@ void x86_emit_sub_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     check_r32(r, __func__);
     emit8(xlat, 0x2B); // sub r32, r/m32
     emit_modrm_abs(xlat, r, m32);
-    asm_line(xlat, at, "sub %s, " MEM, R32(r), addr32(m32));
+    asm_line(xlat, at, "sub %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
 void x86_emit_sbb_r_r(struct xlat *xlat, enum x86_reg rd, enum x86_reg rs) {
@@ -278,7 +317,7 @@ void x86_emit_sbb_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     check_r32(r, __func__);
     emit8(xlat, 0x1B); // sbb r32, r/m32  (r -= [m32] + CF)
     emit_modrm_abs(xlat, r, m32);
-    asm_line(xlat, at, "sbb %s, " MEM, R32(r), addr32(m32));
+    asm_line(xlat, at, "sbb %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
 void x86_emit_sub_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
@@ -292,7 +331,7 @@ void x86_emit_sub_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32) {
     size_t at = xlat->xbuf_used;
     check_r32(r, __func__);
     emit_grp1_r32_imm(xlat, GRP1_SUB, r, imm32); // sub r32, imm32
-    asm_line(xlat, at, "sub %s, 0x%x", R32(r), imm32);
+    asm_line(xlat, at, "sub %s, %s", R32(r), resolve_addr((void *)imm32, 0));
 }
 
 void x86_emit_or_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
@@ -300,14 +339,14 @@ void x86_emit_or_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     check_r32(r, __func__);
     emit8(xlat, 0x0B); // or r32, r/m32
     emit_modrm_abs(xlat, r, m32);
-    asm_line(xlat, at, "or %s, " MEM, R32(r), addr32(m32));
+    asm_line(xlat, at, "or %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
 void x86_emit_or_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32) {
     size_t at = xlat->xbuf_used;
     check_r32(r, __func__);
     emit_grp1_r32_imm(xlat, GRP1_OR, r, imm32); // or r32, imm32
-    asm_line(xlat, at, "or %s, 0x%x", R32(r), imm32);
+    asm_line(xlat, at, "or %s, %s", R32(r), resolve_addr((void *)imm32, 0));
 }
 
 void x86_emit_or_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
@@ -315,7 +354,7 @@ void x86_emit_or_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
     check_r8(r, __func__);
     emit8(xlat, 0x0A); // or r8, r/m8
     emit_modrm_abs(xlat, r, m8);
-    asm_line(xlat, at, "or %s, " MEM, R8(r), addr32(m8));
+    asm_line(xlat, at, "or %s, [%s]", R8(r), resolve_addr(m8, 1));
 }
 
 void x86_emit_xor_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
@@ -323,7 +362,7 @@ void x86_emit_xor_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     check_r32(r, __func__);
     emit8(xlat, 0x33); // xor r32, r/m32
     emit_modrm_abs(xlat, r, m32);
-    asm_line(xlat, at, "xor %s, " MEM, R32(r), addr32(m32));
+    asm_line(xlat, at, "xor %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
 void x86_emit_xor_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
@@ -331,7 +370,7 @@ void x86_emit_xor_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
     check_r8(r, __func__);
     emit8(xlat, 0x32); // xor r8, r/m8
     emit_modrm_abs(xlat, r, m8);
-    asm_line(xlat, at, "xor %s, " MEM, R8(r), addr32(m8));
+    asm_line(xlat, at, "xor %s, [%s]", R8(r), resolve_addr(m8, 1));
 }
 
 void x86_emit_not_r(struct xlat *xlat, enum x86_reg r) {
@@ -372,7 +411,7 @@ void x86_emit_mov_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
         emit8(xlat, 0x8A); // mov r8, r/m8
         emit_modrm_abs(xlat, r, m8);
     }
-    asm_line(xlat, at, "mov %s, " MEM, R8(r), addr32(m8));
+    asm_line(xlat, at, "mov %s, [%s]", R8(r), resolve_addr(m8, 1));
 }
 
 void x86_emit_mov_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
@@ -385,7 +424,7 @@ void x86_emit_mov_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
         emit8(xlat, 0x8B); // mov r32, r/m32
         emit_modrm_abs(xlat, r, m32);
     }
-    asm_line(xlat, at, "mov %s, " MEM, R32(r), addr32(m32));
+    asm_line(xlat, at, "mov %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
 void x86_emit_mov_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
@@ -401,7 +440,7 @@ void x86_emit_mov_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32) {
     check_r32(r, __func__);
     emit8(xlat, (uint8_t)(0xB8 + r)); // mov r32, imm32
     emit32(xlat, imm32);
-    asm_line(xlat, at, "mov %s, 0x%x", R32(r), imm32);
+    asm_line(xlat, at, "mov %s, %s", R32(r), resolve_addr((void *)imm32, 0));
 }
 
 void x86_emit_mov_m8_r(struct xlat *xlat, uint8_t *m8, enum x86_reg r) {
@@ -414,7 +453,7 @@ void x86_emit_mov_m8_r(struct xlat *xlat, uint8_t *m8, enum x86_reg r) {
         emit8(xlat, 0x88); // mov r/m8, r8
         emit_modrm_abs(xlat, r, m8);
     }
-    asm_line(xlat, at, "mov " MEM ", %s", addr32(m8), R8(r));
+    asm_line(xlat, at, "mov [%s]" ", %s", resolve_addr(m8, 1), R8(r));
 }
 
 void x86_emit_mov_m32_r(struct xlat *xlat, uint32_t *m32, enum x86_reg r) {
@@ -427,7 +466,7 @@ void x86_emit_mov_m32_r(struct xlat *xlat, uint32_t *m32, enum x86_reg r) {
         emit8(xlat, 0x89); // mov r/m32, r32
         emit_modrm_abs(xlat, r, m32);
     }
-    asm_line(xlat, at, "mov " MEM ", %s", addr32(m32), R32(r));
+    asm_line(xlat, at, "mov [%s]" ", %s", resolve_addr(m32, 1), R32(r));
 }
 
 void x86_emit_mov_m32_imm32(struct xlat *xlat, uint32_t *m32, uint32_t imm32) {
@@ -435,7 +474,7 @@ void x86_emit_mov_m32_imm32(struct xlat *xlat, uint32_t *m32, uint32_t imm32) {
     emit8(xlat, 0xC7); // mov r/m32, imm32
     emit_modrm_abs(xlat, 0, m32);
     emit32(xlat, imm32);
-    asm_line(xlat, at, "mov dword " MEM ", 0x%x", addr32(m32), imm32);
+    asm_line(xlat, at, "mov dword [%s], %s", resolve_addr(m32, 1), resolve_addr((void *)imm32, 0));
 }
 
 void x86_emit_mov_rm32_r(struct xlat *xlat, enum x86_reg rm32, enum x86_reg r) {
@@ -482,7 +521,7 @@ void x86_emit_movzx_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
     emit8(xlat, 0x0F); // movzx r32, r/m8
     emit8(xlat, 0xB6);
     emit_modrm_abs(xlat, r, m8);
-    asm_line(xlat, at, "movzx %s, byte " MEM, R32(r), addr32(m8));
+    asm_line(xlat, at, "movzx %s, byte [%s]", R32(r), resolve_addr(m8, 1));
 }
 
 /* ---- compare / test ---- */
@@ -492,7 +531,7 @@ void x86_emit_cmp_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {
     check_r8(r, __func__);
     emit8(xlat, 0x3A); // cmp r8, r/m8
     emit_modrm_abs(xlat, r, m8);
-    asm_line(xlat, at, "cmp %s, " MEM, R8(r), addr32(m8));
+    asm_line(xlat, at, "cmp %s, [%s]", R8(r), resolve_addr(m8, 1));
 }
 
 void x86_emit_cmp_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
@@ -513,7 +552,7 @@ void x86_emit_cmp_m8_imm8(struct xlat *xlat, uint8_t *m8, uint8_t imm8) {
     emit8(xlat, 0x80); // cmp r/m8, imm8
     emit_modrm_abs(xlat, GRP1_CMP, m8);
     emit8(xlat, imm8);
-    asm_line(xlat, at, "cmp byte " MEM ", 0x%x", addr32(m8), imm8);
+    asm_line(xlat, at, "cmp byte [%s]" ", 0x%x", resolve_addr(m8, 1), imm8);
 }
 
 void x86_emit_test_r_r(struct xlat *xlat, enum x86_reg rn, enum x86_reg rm) {
@@ -554,7 +593,7 @@ void x86_emit_setcc_m8(struct xlat *xlat, enum x86_cc cc, uint8_t *m8) {
     emit8(xlat, 0x0F); // setcc r/m8
     emit8(xlat, (uint8_t)(0x90 + cc));
     emit_modrm_abs(xlat, 0, m8);
-    asm_line(xlat, at, "set%s byte " MEM, cc_str(cc), addr32(m8));
+    asm_line(xlat, at, "set%s byte [%s]", cc_str(cc), resolve_addr(m8, 1));
 }
 
 /* ---- stack ---- */
@@ -570,14 +609,14 @@ void x86_emit_push_m32(struct xlat *xlat, uint32_t *m32) {
     size_t at = xlat->xbuf_used;
     emit8(xlat, 0xFF); // push r/m32 (FF /6)
     emit_modrm_abs(xlat, 6, m32);
-    asm_line(xlat, at, "push dword " MEM, addr32(m32));
+    asm_line(xlat, at, "push dword [%s]", resolve_addr(m32, 1));
 }
 
 void x86_emit_push_imm32(struct xlat *xlat, uint32_t imm32) {
     size_t at = xlat->xbuf_used;
     emit8(xlat, 0x68); // push imm32
     emit32(xlat, imm32);
-    asm_line(xlat, at, "push 0x%x", imm32);
+    asm_line(xlat, at, "push %s", resolve_addr((void *)imm32, 0));
 }
 
 void x86_emit_pop_r(struct xlat *xlat, enum x86_reg r) {

@@ -164,7 +164,7 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
     for (size_t i = 0; i < elf->nregions; i++) xlat_add_todo(xlat, elf->regions[i]);
     for (size_t i = 0; i < elf->nfuncs; i++) xlat_add_todo(xlat, elf->funcs[i]);
 
-    x86_init(hargs);
+    x86_init(mm, cpu, xlat, hargs);
     rt_init(mm, cpu, xlat, hargs);
 
     gmeta_t todo;
@@ -227,5 +227,16 @@ void xlat_execute(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *
 void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs) {
     struct xlat *xlat = xlat_init(elf, hargs);
     xlat_all(mm, elf, cpu, xlat, hargs);
+
+    if (hargs->flags & HARGS_DEBUG) {
+        debug("Important host addresses:");
+        debug("  - &cpu->reg[0] : 0x%08x", (uint32_t)&cpu->reg[0]);
+        debug("  - &cpu->apsr_n : 0x%08x", (uint32_t)&cpu->apsr_n);
+        debug("  - mm->base     : 0x%08x", (uint32_t)mm->base);
+        debug("  - mm limit     : 0x%08x", (uint32_t)mm->base + mm->size);
+        debug("  - xlat->xbuf   : 0x%08x", (uint32_t)xlat->xbuf);
+        debug("  - xlat limit   : 0x%08x", (uint32_t)xlat->xbuf + xlat->xbuf_used);
+    }
+
     xlat_execute(mm, elf, cpu, xlat, hargs);
 }
