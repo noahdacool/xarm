@@ -585,6 +585,38 @@ void x86_emit_cmp_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
     asm_line(xlat, at, "cmp %s, 0x%x", R8(r), imm8);
 }
 
+void x86_emit_cmp_m32_imm32(struct xlat *xlat, uint32_t *m32, uint32_t imm32) {
+    size_t at = xlat->xbuf_used;
+    if (imm32 < 0x80 || imm32 >= 0xFFFFFF80u) {
+        emit8(xlat, 0x83); // cmp r/m32, imm8 (sign-extended)
+        emit_modrm_abs(xlat, GRP1_CMP, m32);
+        emit8(xlat, (uint8_t)imm32);
+    } else {
+        emit8(xlat, 0x81); // cmp r/m32, imm32
+        emit_modrm_abs(xlat, GRP1_CMP, m32);
+        emit32(xlat, imm32);
+    }
+    asm_line(xlat, at, "cmp dword [%s], 0x%x", resolve_addr(m32, 1), imm32);
+}
+
+void x86_emit_bsr_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
+    size_t at = xlat->xbuf_used;
+    check_r32(r, __func__);
+    emit8(xlat, 0x0F); // bsr r32, r/m32
+    emit8(xlat, 0xBD);
+    emit_modrm_abs(xlat, r, m32);
+    asm_line(xlat, at, "bsr %s, [%s]", R32(r), resolve_addr(m32, 1));
+}
+
+void x86_emit_imul_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
+    size_t at = xlat->xbuf_used;
+    check_r32(r, __func__);
+    emit8(xlat, 0x0F); // imul r32, r/m32
+    emit8(xlat, 0xAF);
+    emit_modrm_abs(xlat, r, m32);
+    asm_line(xlat, at, "imul %s, [%s]", R32(r), resolve_addr(m32, 1));
+}
+
 void x86_emit_cmp_m8_imm8(struct xlat *xlat, uint8_t *m8, uint8_t imm8) {
     size_t at = xlat->xbuf_used;
     emit8(xlat, 0x80); // cmp r/m8, imm8
