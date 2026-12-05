@@ -11,7 +11,8 @@ struct hargs *parse_args(int argc, char *argv[]) {
         "Options:\n"
         "  -a <path>      Write the translated x86 assembly to <path>\n"
         "  -d             Enable debug output\n"
-        "  -h             Show this help message and exit\n";
+        "  -h             Show this help message and exit\n"
+        "  -l             Lazy translation (prioritize runtime translation)\n";
 
     int i = 1;
 
@@ -27,6 +28,9 @@ struct hargs *parse_args(int argc, char *argv[]) {
         case 'h':
             printf(help, argv[0]);
             exit(0);
+        case 'l':
+            hargs->flags |= HARGS_LAZY;
+            break;
         default:
             fatal(help, argv[0]);
         }

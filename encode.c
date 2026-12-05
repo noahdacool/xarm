@@ -320,14 +320,14 @@ static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct m
     }
 }
 
-static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
     gaddr_t target_gaddr;
     switch (intr->opkind) {
     case OPKIND_IMM:
         target_gaddr = intr->gaddr + 8 + intr->imm;
         if (!ga_thumb((gmeta_t)intr->imm)) target_gaddr &= ~2u;
         x86_emit_mov_r_imm32(xlat, X86_REG_EDX, target_gaddr);
-        xlat_add_todo(xlat, target_gaddr);
+        if (!(hargs->flags & HARGS_LAZY)) xlat_add_todo(xlat, target_gaddr);
         if (hargs->flags & HARGS_DEBUG) debug("Immediate jump to gaddr 0x%08x", target_gaddr);
         break;
     case OPKIND_REG:

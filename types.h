@@ -8,6 +8,7 @@ typedef uint32_t haddr_t; // host address
 typedef char Elf32_Str;
 
 #define HARGS_DEBUG (1u << 0)
+#define HARGS_LAZY  (1u << 1)
 
 struct hargs {
     const char *path;

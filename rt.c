@@ -1,3 +1,4 @@
+#include <sys/mman.h>
 #include "rt.h"
 #include "util.h"
 
@@ -19,7 +20,9 @@ byte *rt_get_amap(gaddr_t gaddr) {
     if (!haddr) {
         if (!xlat_in_range(rt_xlat, gaddr)) fatal("Runtime jump to out-of-range haddr=0x%08x, gaddr=0x%08x", (uint32_t)haddr, gaddr);
         haddr = rt_xlat->xbuf + rt_xlat->xbuf_used;
+        if (mprotect(rt_xlat->xbuf, rt_xlat->xbuf_sz, PROT_WRITE) != 0) fatal("Failed to set WRITE for x86 buffer (runtime)");
         xlat_run(rt_mm, rt_cpu, rt_xlat, gaddr, rt_hargs);
+        if (mprotect(rt_xlat->xbuf, rt_xlat->xbuf_sz, PROT_READ | PROT_EXEC) != 0) fatal("Failed to set READ/EXEC for x86 buffer (runtime)");
     }
     return haddr;
 }

@@ -161,8 +161,11 @@ void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, 
 
 static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs) {
     xlat_add_todo(xlat, elf->entry);
-    for (size_t i = 0; i < elf->nregions; i++) xlat_add_todo(xlat, elf->regions[i]);
-    for (size_t i = 0; i < elf->nfuncs; i++) xlat_add_todo(xlat, elf->funcs[i]);
+
+    if (!(hargs->flags & HARGS_LAZY)) {
+        for (size_t i = 0; i < elf->nregions; i++) xlat_add_todo(xlat, elf->regions[i]);
+        for (size_t i = 0; i < elf->nfuncs; i++) xlat_add_todo(xlat, elf->funcs[i]);
+    }
 
     x86_init(mm, cpu, xlat, hargs);
     rt_init(mm, cpu, xlat, hargs);
@@ -238,6 +241,12 @@ void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs 
         debug("  - mm limit     : 0x%08x", (uint32_t)mm->mbuf + mm->size);
         debug("  - xlat->xbuf   : 0x%08x", (uint32_t)xlat->xbuf);
         debug("  - xlat limit   : 0x%08x", (uint32_t)xlat->xbuf + xlat->xbuf_used);
+        debug("  - rt_get_amap  : 0x%08x", (uint32_t)rt_get_amap);
+        debug("  - rt_shift     : 0x%08x", (uint32_t)rt_shift);
+        debug("  - rt_trap      : 0x%08x", (uint32_t)rt_trap);
+        debug("  - rt_syscall   : 0x%08x", (uint32_t)rt_syscall);
+        debug("  - rt_undefined : 0x%08x", (uint32_t)rt_undefined);
+        debug("  - rt_dmb       : 0x%08x", (uint32_t)rt_dmb);
     }
 
     xlat_execute(mm, elf, cpu, xlat, hargs);
