@@ -98,16 +98,24 @@ void rt_trap(gaddr_t gaddr, enum intr_status status, const char *name) {
     fatal("Runtime trap: gaddr=0x%08x, status=%u, name='%s'", gaddr, status, name);
 }
 
+const char *rt_syscall_name(uint32_t syscall_num) {
+    switch (syscall_num) {
+    case SYS_ARM_EXIT:               return "exit";
+    case SYS_ARM_EXITGROUP:          return "exit_group";
+    case SYS_ARM_SETTIDADDRESS:      return "set_tid_address";
+    case SYS_ARM_SETTLS:             return "set_tls";
+    default:                         return "<unknown>";
+    }
+}
+
 void rt_syscall() {
+    if (rt_hargs->flags & HARGS_DEBUG) debug("rt_syscall ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]);
     switch (rt_cpu->reg[7]) {
     case 0x1:  // exit
-        debug_color(COLOR_GREEN);
-        debug("ARM program invoked syscall 'exit'");
-        debug_color(COLOR_DEFAULT);
         exit(rt_cpu->reg[0]);
         break;
     default:
-        warning("Skipping ARM syscall '%d'", rt_cpu->reg[7]);
+        warning("Skipping ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]);
         break;
     }
 }
