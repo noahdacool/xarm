@@ -97,3 +97,17 @@ uint32_t rt_shift(uint32_t value, uint32_t type, uint32_t amt, uint32_t *carry) 
 void rt_trap(gaddr_t gaddr, enum intr_status status, const char *name) {
     fatal("Runtime trap: gaddr=0x%08x, status=%u, name='%s'", gaddr, status, name);
 }
+
+void rt_syscall() {
+    switch (rt_cpu->reg[7]) {
+    case 0x1:  // exit
+        debug_color(COLOR_GREEN);
+        debug("ARM program invoked syscall 'exit'");
+        debug_color(COLOR_DEFAULT);
+        exit(rt_cpu->reg[0]);
+        break;
+    default:
+        warning("Skipping ARM syscall '%d'", rt_cpu->reg[7]);
+        break;
+    }
+}

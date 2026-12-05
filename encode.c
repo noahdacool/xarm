@@ -359,14 +359,24 @@ static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu,
     }
 }
 
-static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
-    warning("Skipping SYSTEM instruction '%s'", intr->name);
-    return;
-
-    fatal("Cannot encode insn: gmeta=0x%08x, family='SYSTEM', name='%s'", intr->gaddr, intr->name);
-    (void)xlat;
-    (void)cpu;
-    (void)hargs;
+static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu __attribute__((unused)), struct hargs *hargs __attribute__((unused))) {
+    switch (intr->opcode) {
+    case SYSTEM_SVC:
+        if (intr->imm != 0) {
+            warning("Skipping SVC instruction '%d'", intr->imm);
+            return;
+        }
+        // rt_syscall();
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_syscall);
+        x86_emit_call_r(xlat, X86_REG_EAX);
+        return;
+    case SYSTEM_DMB:
+        warning("Skipping SYSTEM instruction '%s'", intr->name);
+        return;
+    default:
+        fatal("Cannot encode insn: gmeta=0x%08x, family='SYSTEM', name='%s'", intr->gaddr, intr->name);
+        break;
+    }
 }
 
 static void encode_runtime_error(struct xlat *xlat, struct intr *intr, struct cpu *cpu __attribute__((unused)), struct hargs *hargs  __attribute__((unused))) {

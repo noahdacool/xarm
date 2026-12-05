@@ -2856,6 +2856,24 @@ static void decode_a_8_8_242_a1(uint32_t insn, struct intr *intr) {
     intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.288 - SVC
+//   - SVC<c> #<imm24>
+//   - cond 1111 imm24
+static void decode_a_8_8_288_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 24) != 0b1111) {
+        impossible(insn, intr, "SVC");
+        return;
+    }
+
+    uint32_t imm24 = bits(insn, 23, 0);
+
+    intr->name   = "SVC";
+    intr->family = INTR_FAM_SYSTEM;
+    intr->opcode = SYSTEM_SVC;
+    intr->opkind = OPKIND_IMM;
+    intr->imm    = imm24;
+}
+
 // Manual A5.2.1 - Data-processing (register)
 //   - cond 000 op(5) xxxx xxxx imm5 op2(2) 0 xxxx
 static void decode_a_5_2_1(uint32_t insn, struct intr *intr) {
@@ -3416,7 +3434,7 @@ static void decode_a_5_6(uint32_t insn, struct intr *intr) {
     uint32_t coproc = bits(insn, 11,  8);
     uint32_t op     = bit (insn,  4);
     if      (                     BC(op1, 00000x))                                                undefined(insn, intr, "Coprocessor instructions, and Supervisor Call");
-    else if (                     BC(op1, 11xxxx))                                                unimplemented(insn, intr, "SVC");
+    else if (                     BC(op1, 11xxxx))                                                decode_a_8_8_288_a1(insn, intr);
     else if (BC(coproc, !101x) && BC(op1, 0xxxx0) && BC(op1, !000x00))                            unimplemented(insn, intr, "STC, STC2");
     else if (BC(coproc, !101x) && BC(op1, 0xxxx1) && BC(op1, !000x01)            && rn != 0b1111) unimplemented(insn, intr, "LDC, LDC2 (immediate)");
     else if (BC(coproc, !101x) && BC(op1, 0xxxx1) && BC(op1, !000x01)            && rn == 0b1111) unimplemented(insn, intr, "LDC, LDC2 (literal)");
