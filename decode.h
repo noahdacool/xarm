@@ -44,6 +44,7 @@ enum intr_family {
     INTR_FAM_LOADSTOREMULTI,
     INTR_FAM_BRANCH,
     INTR_FAM_SYSTEM,
+    INTR_FAM_MISCELLANEOUS,
 };
 
 enum intr_opcode {
@@ -87,6 +88,7 @@ enum intr_opcode {
     SYSTEM_DMB,
     SYSTEM_SVC,
     SYSTEM_UDF,
+    MISCELLANEOUS_CLZ,
 };
 
 enum intr_opkind {

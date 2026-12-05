@@ -219,6 +219,9 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
 static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
     switch (intr->opcode) {
     case MULTIPLY_MUL:
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_imul_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcm_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='MULTIPLY', name='%s'", intr->gaddr, intr->name);
@@ -442,6 +445,27 @@ static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu 
     }
 }
 
+static void encode_miscellaneous(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+    haddr_t *fixup_site = NULL;
+    byte *fixup_base;
+    switch (intr->opcode) {
+    case MISCELLANEOUS_CLZ:
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, 32); // result when Rm == 0, where BSR is undefined
+        x86_emit_cmp_m32_imm32(xlat, &cpu->reg[intr->srcm_reg], 0);
+        x86_emit_jcc_rel32_fwd(xlat, X86_CC_E, &fixup_site);
+        fixup_base = xlat->xbuf + xlat->xbuf_used;
+        x86_emit_bsr_r_m32(xlat, X86_REG_ECX, &cpu->reg[intr->srcm_reg]);
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, 31);
+        x86_emit_sub_r_r(xlat, X86_REG_EAX, X86_REG_ECX);
+        *fixup_site = xlat->xbuf + xlat->xbuf_used - fixup_base;
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
+        return;
+    default:
+        fatal("Cannot encode insn: gmeta=0x%08x, family='MISCELLANEOUS', name='%s'", intr->gaddr, intr->name);
+        break;
+    }
+}
+
 static void encode_runtime_error(struct xlat *xlat, struct intr *intr, struct cpu *cpu __attribute__((unused)), struct hargs *hargs  __attribute__((unused))) {
     // rt_trap(gaddr_t gaddr, enum intr_status status, const char *name);
     x86_emit_sub_r_imm32(xlat, X86_REG_ESP, 4);
@@ -558,6 +582,7 @@ void encode(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu
     case INTR_FAM_LOADSTOREMULTI: encode_loadstoremulti(xlat, intr, mm, cpu, hargs); break;
     case INTR_FAM_BRANCH:         encode_branch(xlat, intr, cpu, hargs); break;
     case INTR_FAM_SYSTEM:         encode_system(xlat, intr, cpu, hargs); break;
+    case INTR_FAM_MISCELLANEOUS:  encode_miscellaneous(xlat, intr, cpu, hargs); break;
     default: fatal("Unrecognized instruction family %d", intr->family); break;
     }
 

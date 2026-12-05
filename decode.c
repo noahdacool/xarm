@@ -851,6 +851,32 @@ static void decode_a_8_8_27_a1(uint32_t insn, struct intr *intr) {
     intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
+// Manual A8.8.33 - CLZ
+//   - CLZ<c> <Rd>, <Rm>
+//   - cond 0001 0110 1111 Rd 1111 0001 Rm
+static void decode_a_8_8_33_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 16) != 0b000101101111 || bits(insn, 11, 4) != 0b11110001) {
+        impossible(insn, intr, "CLZ");
+        return;
+    }
+
+    uint32_t rd = bits(insn, 15, 12);
+    uint32_t rm = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rm == CPU_REG_PC) {
+        unpredictable(insn, intr, "CLZ");
+        return;
+    }
+
+    intr->name      = "CLZ";
+    intr->family    = INTR_FAM_MISCELLANEOUS;
+    intr->opcode    = MISCELLANEOUS_CLZ;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+}
+
 // Manual A8.8.34 - CMN (immediate)
 //   - CMN<c> <Rn>, #<const>
 //   - cond 00 1 1011 1 Rn 0000 imm12
@@ -4049,7 +4075,7 @@ static void decode_a_5_2_12(uint32_t insn, struct intr *intr) {
     else if (op2 == 0b000 && b == 0 && BC(op, 01) && BC(op1, xx1x)) unimplemented(insn, intr, "MSR (register, system level)");
     else if (op2 == 0b000 && b == 0 && BC(op, 11))                  unimplemented(insn, intr, "MSR (register, system level)");
     else if (op2 == 0b001           && BC(op, 01))                  decode_a_8_8_27_a1(insn, intr);
-    else if (op2 == 0b001           && BC(op, 11))                  unimplemented(insn, intr, "CLZ");
+    else if (op2 == 0b001           && BC(op, 11))                  decode_a_8_8_33_a1(insn, intr);
     else if (op2 == 0b010           && BC(op, 01))                  unimplemented(insn, intr, "BXJ");
     else if (op2 == 0b011           && BC(op, 01))                  decode_a_8_8_26_a1(insn, intr);
     else if (op2 == 0b101)                                          decode_a_5_2_6(insn, intr);
