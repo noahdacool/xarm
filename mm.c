@@ -7,17 +7,17 @@ struct mm *mm_init(const struct hargs *hargs __attribute__((unused))) {
     struct mm *mm = calloc(1, sizeof(struct mm));
     if (!mm) fatal("Out of memory");
     for (size_t size = GUEST_SIZE; size >= MIN_SIZE; size >>= 1) {
-        mm->base = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-        if (mm->base != MAP_FAILED) {
+        mm->mbuf = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (mm->mbuf != MAP_FAILED) {
+            mm->base = mm->mbuf + KUSER_SIZE;
             mm->size = size;
-            mm->stack_top = mm->size;
+            mm->stack_top = mm->size - KUSER_SIZE;
             mm->stack_limit = mm->stack_top - STACK_SIZE;
             mm->mmap_next = mm->stack_limit;
             break;
         }
         warning("Failed to allocate %zu bytes of guest memory", size);
     }
-    if (mm->base == MAP_FAILED) fatal("Failed to allocate guest memory");
-    if (mprotect(mm->base, NULL_GUARD, PROT_NONE) != 0) fatal("Failed to protect null guard page");
+    if (mm->mbuf == MAP_FAILED) fatal("Failed to allocate guest memory");
     return mm;
 }

@@ -7,8 +7,10 @@
 #define STACK_SIZE  (8u   << 20) //   8 MB
 #define NULL_GUARD  (64u  << 10) //  64 KB
 #define PAGE_SIZE   (4u   << 10) //   4 KB
+#define KUSER_SIZE  (64u  << 10) //  64 KB
 
 struct mm {
+    byte *mbuf;
     byte *base;
     size_t size;
     gaddr_t stack_top;
