@@ -70,6 +70,7 @@ static const char *cc_str(enum x86_cc cc) {
 }
 
 #define R32(r) reg_str((r), 32)
+#define R16(r) reg_str((r), 16)
 #define R8(r)  reg_str((r), 8)
 
 static void check_r32(enum x86_reg r, const char *who) {
@@ -520,6 +521,36 @@ void x86_emit_movzx_r_rm16(struct xlat *xlat, enum x86_reg r, enum x86_reg rm32)
     emit8(xlat, 0xB7);
     emit_modrm_ind(xlat, r, rm32);
     asm_line(xlat, at, "movzx %s, word [%s]", R32(r), R32(rm32));
+}
+
+void x86_emit_mov_rm16_r(struct xlat *xlat, enum x86_reg rm32, enum x86_reg r) {
+    size_t at = xlat->xbuf_used;
+    check_r32(rm32, __func__);
+    check_r32(r, __func__);
+    emit8(xlat, 0x66); // operand-size prefix
+    emit8(xlat, 0x89); // mov [rm32], r16
+    emit_modrm_ind(xlat, r, rm32);
+    asm_line(xlat, at, "mov word [%s], %s", R32(rm32), R16(r));
+}
+
+void x86_emit_movsx_r_rm8(struct xlat *xlat, enum x86_reg r, enum x86_reg rm32) {
+    size_t at = xlat->xbuf_used;
+    check_r32(r, __func__);
+    check_r32(rm32, __func__);
+    emit8(xlat, 0x0F); // movsx r32, byte [rm32]
+    emit8(xlat, 0xBE);
+    emit_modrm_ind(xlat, r, rm32);
+    asm_line(xlat, at, "movsx %s, byte [%s]", R32(r), R32(rm32));
+}
+
+void x86_emit_movsx_r_rm16(struct xlat *xlat, enum x86_reg r, enum x86_reg rm32) {
+    size_t at = xlat->xbuf_used;
+    check_r32(r, __func__);
+    check_r32(rm32, __func__);
+    emit8(xlat, 0x0F); // movsx r32, word [rm32]
+    emit8(xlat, 0xBF);
+    emit_modrm_ind(xlat, r, rm32);
+    asm_line(xlat, at, "movsx %s, word [%s]", R32(r), R32(rm32));
 }
 
 void x86_emit_movzx_r_m8(struct xlat *xlat, enum x86_reg r, uint8_t *m8) {

@@ -257,8 +257,29 @@ static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct mm *mm
             x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
         break;
+    case LOADSTORE_LDRD: // Rt2 is Rt + 1
+        x86_emit_mov_r_rm32(xlat, X86_REG_EDX, X86_REG_ECX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
+        x86_emit_add_r_imm8(xlat, X86_REG_ECX, 4);
+        x86_emit_mov_r_rm32(xlat, X86_REG_EDX, X86_REG_ECX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg + 1], X86_REG_EDX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        break;
     case LOADSTORE_LDRH:
         x86_emit_movzx_r_rm16(xlat, X86_REG_EDX, X86_REG_ECX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
+        break;
+    case LOADSTORE_LDRSB:
+        x86_emit_movsx_r_rm8(xlat, X86_REG_EDX, X86_REG_ECX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
+        break;
+    case LOADSTORE_LDRSH:
+        x86_emit_movsx_r_rm16(xlat, X86_REG_EDX, X86_REG_ECX);
         if (intr->flags & INTR_FLAGS_WRITEBACK)
             x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EDX);
@@ -272,6 +293,21 @@ static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct mm *mm
     case LOADSTORE_STRB:
         x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dest_reg]);
         x86_emit_mov_rm8_r(xlat, X86_REG_ECX, X86_REG_EDX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        break;
+    case LOADSTORE_STRD: // Rt2 is Rt + 1
+        x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dest_reg]);
+        x86_emit_mov_rm32_r(xlat, X86_REG_ECX, X86_REG_EDX);
+        x86_emit_add_r_imm8(xlat, X86_REG_ECX, 4);
+        x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dest_reg + 1]);
+        x86_emit_mov_rm32_r(xlat, X86_REG_ECX, X86_REG_EDX);
+        if (intr->flags & INTR_FLAGS_WRITEBACK)
+            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+        break;
+    case LOADSTORE_STRH:
+        x86_emit_mov_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dest_reg]);
+        x86_emit_mov_rm16_r(xlat, X86_REG_ECX, X86_REG_EDX);
         if (intr->flags & INTR_FLAGS_WRITEBACK)
             x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
         break;
