@@ -2235,6 +2235,38 @@ static void decode_a_8_8_104_a1(uint32_t insn, struct intr *intr) {
     if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
 }
 
+// Manual A8.8.114 - MUL
+//   - MUL{S}<c> <Rd>, <Rn>, <Rm>
+//   - cond 0000000 S Rd 0000 Rm 1001 Rn
+static void decode_a_8_8_114_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000000 || bits(insn, 15, 12) != 0b0000 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "MUL");
+        return;
+    }
+
+    uint32_t s  = bit (insn, 20);
+    uint32_t rd = bits(insn, 19, 16);
+    uint32_t rm = bits(insn, 11,  8);
+    uint32_t rn = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC) {
+        unpredictable(insn, intr, "MUL");
+        return;
+    }
+
+    intr->name      = "MUL";
+    intr->family    = INTR_FAM_MULTIPLY;
+    intr->opcode    = MULTIPLY_MUL;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
 // Manual A8.8.115 - MVN (immediate)
 //   - MVN{S}<c> <Rd>, #<const>
 //   - cond 00 1 1111 S 0000 Rd imm12
@@ -3861,7 +3893,7 @@ static void decode_a_5_2_5(uint32_t insn, struct intr *intr) {
         return;
     }
     uint32_t op = bits(insn, 23, 20);
-    if      (BC(op, 000x)) unimplemented(insn, intr, "MUL");
+    if      (BC(op, 000x)) decode_a_8_8_114_a1(insn, intr);
     else if (BC(op, 001x)) unimplemented(insn, intr, "MLA");
     else if (BC(op, 0100)) unimplemented(insn, intr, "UMAAL");
     else if (BC(op, 0101)) undefined(insn, intr, "Multiply and multiply accumulate");

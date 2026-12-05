@@ -216,11 +216,20 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         encode_jump_rm32(xlat, X86_REG_EAX);
 }
 
-static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {
-    fatal("Cannot encode insn: gmeta=0x%08x, family='MULTIPLY', name='%s'", intr->gaddr, intr->name);
-    (void)xlat;
-    (void)cpu;
-    (void)hargs;
+static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
+    switch (intr->opcode) {
+    case MULTIPLY_MUL:
+        break;
+    default:
+        fatal("Cannot encode insn: gmeta=0x%08x, family='MULTIPLY', name='%s'", intr->gaddr, intr->name);
+        break;
+    }
+
+    if (intr->flags & INTR_FLAGS_SET_FLAGS) {
+        x86_emit_test_r_r(xlat, X86_REG_EAX, X86_REG_EAX);
+        x86_emit_setcc_m8(xlat, X86_CC_S, &cpu->apsr_n);
+        x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);
+    }
 }
 
 static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
