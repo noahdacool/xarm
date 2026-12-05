@@ -111,3 +111,11 @@ void rt_syscall() {
         break;
     }
 }
+
+void rt_undefined(uint32_t imm32) {
+    warning("Skipping ARM UDF %d instruction", imm32);
+}
+
+void rt_dmb(uint32_t option) {
+    warning("Skipping ARM DMB %d instruction", option);
+}

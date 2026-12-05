@@ -80,6 +80,7 @@ enum intr_opcode {
     BRANCH_BL,
     SYSTEM_DMB,
     SYSTEM_SVC,
+    SYSTEM_UDF,
 };
 
 enum intr_opkind {

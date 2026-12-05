@@ -2856,6 +2856,25 @@ static void decode_a_8_8_242_a1(uint32_t insn, struct intr *intr) {
     intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.247 - UDF
+//   - UDF<c> #<imm16>
+//   - 1110 011 11111 imm12 1111 imm4
+static void decode_a_8_8_247_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 31, 20) != 0b111001111111 || bits(insn, 7, 4) != 0b1111) {
+        impossible(insn, intr, "UDF");
+        return;
+    }
+
+    uint32_t imm12 = bits(insn, 19, 8);
+    uint32_t imm4  = bits(insn,  3, 0);
+
+    intr->name   = "UDF";
+    intr->family = INTR_FAM_SYSTEM;
+    intr->opcode = SYSTEM_UDF;
+    intr->opkind = OPKIND_IMM;
+    intr->imm    = (imm12 << 4) | imm4;
+}
+
 // Manual A8.8.288 - SVC
 //   - SVC<c> #<imm24>
 //   - cond 1111 imm24
@@ -3387,7 +3406,7 @@ static void decode_a_5_4(uint32_t insn, struct intr *intr) {
     else if (BC(op1, 1110x) && BC(op2, x00) && rn == 0b1111)                   unimplemented(insn, intr, "BFC");
     else if (BC(op1, 1110x) && BC(op2, x00) && rn != 0b1111)                   unimplemented(insn, intr, "BFI");
     else if (BC(op1, 1111x) && BC(op2, x10))                                   unimplemented(insn, intr, "UBFX");
-    else if (BC(op1, 11111) && BC(op2, 111)                 && cond == 0b1110) unimplemented(insn, intr, "UDF");
+    else if (BC(op1, 11111) && BC(op2, 111)                 && cond == 0b1110) decode_a_8_8_247_a1(insn, intr);
     else if (BC(op1, 11111) && BC(op2, 111)                 && cond != 0b1110) undefined(insn, intr, "Media instructions");
     else unknown(insn, intr, "Media instructions");
 }

@@ -370,8 +370,21 @@ static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu 
         x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_syscall);
         x86_emit_call_r(xlat, X86_REG_EAX);
         return;
+    case SYSTEM_UDF:
+        // rt_undefined(uint32_t imm32);
+        x86_emit_sub_r_imm32(xlat, X86_REG_ESP, 12);
+        x86_emit_push_imm32(xlat, intr->imm);
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_undefined);
+        x86_emit_call_r(xlat, X86_REG_EAX);
+        x86_emit_add_r_imm8(xlat, X86_REG_ESP, 16);
+        return;
     case SYSTEM_DMB:
-        warning("Skipping SYSTEM instruction '%s'", intr->name);
+        // rt_dmb(uint32_t option);
+        x86_emit_sub_r_imm32(xlat, X86_REG_ESP, 12);
+        x86_emit_push_imm32(xlat, intr->imm);
+        x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_dmb);
+        x86_emit_call_r(xlat, X86_REG_EAX);
+        x86_emit_add_r_imm8(xlat, X86_REG_ESP, 16);
         return;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='SYSTEM', name='%s'", intr->gaddr, intr->name);

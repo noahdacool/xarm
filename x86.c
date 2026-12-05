@@ -2,6 +2,7 @@
 #include <stdarg.h>
 #include "x86.h"
 #include "util.h"
+#include "rt.h"
 
 /*
  * i386 instruction emitters.
@@ -168,6 +169,12 @@ static const char *resolve_addr(const void *p, uint8_t full) {
     else if (p == &x86_cpu->apsr_v)                      return "apsr.v";
     else if (p ==  x86_xlat->xbuf)                       return "xlat->xbuf";
     else if (p ==  x86_xlat->xbuf + x86_xlat->xbuf_used) return "xlat->xbuf + x86_xlat->xbuf_used";
+    else if (p ==  rt_get_amap)                          return "rt_get_amap";
+    else if (p ==  rt_shift)                             return "rt_shift";
+    else if (p ==  rt_trap)                              return "rt_trap";
+    else if (p ==  rt_syscall)                           return "rt_syscall";
+    else if (p ==  rt_undefined)                         return "rt_undefined";
+    else if (p ==  rt_dmb)                               return "rt_dmb";
     else return buf;
 }
 
