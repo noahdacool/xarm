@@ -282,42 +282,47 @@ static void encode_loadstore(struct xlat *xlat, struct intr *intr, struct mm *mm
 }
 
 static void encode_loadstoremulti(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu, struct hargs *hargs  __attribute__((unused))) {
+    // Offsets from R[n] of the lowest address transferred and of the written-back value
+    uint32_t size = 4 * __builtin_popcount(intr->reg_list);
+    uint32_t start, wback;
+    int load;
     switch (intr->opcode) {
-    case LOADSTOREMULTI_STMDB:
-        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
-        x86_emit_add_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // guest -> host
-        for (int i = 15; i >= 0; i--) {
-            if (intr->reg_list & (1u << i)) {
-                x86_emit_sub_r_imm8(xlat, X86_REG_EAX, 4);
-                x86_emit_mov_r_m32(xlat, X86_REG_ECX, &cpu->reg[i]);
-                x86_emit_mov_rm32_r(xlat, X86_REG_EAX, X86_REG_ECX);
-            }
-        }
-        x86_emit_sub_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // host -> guest
-        if (intr->flags & INTR_FLAGS_WRITEBACK)
-            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
-        break;
-    case LOADSTOREMULTI_LDMIA:
-        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
-        x86_emit_add_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // guest -> host
-        for (int i = 0; i <= 15; i++) {
-            if (intr->reg_list & (1u << i)) {
-                x86_emit_mov_r_rm32(xlat, X86_REG_ECX, X86_REG_EAX);
-                x86_emit_mov_m32_r(xlat, &cpu->reg[i], X86_REG_ECX);
-                x86_emit_add_r_imm8(xlat, X86_REG_EAX, 4);
-            }
-        }
-        if (intr->flags & INTR_FLAGS_WRITEBACK) {
-            x86_emit_sub_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base); // host -> guest
-            x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
-        }
-        if (intr->flags & INTR_FLAGS_WRITE_PC)
-            encode_jump_rm32(xlat, X86_REG_ECX); // PC is loaded last, through ECX
-        break;
+    case LOADSTOREMULTI_STMIA: load = 0; start = 0;           wback = size;      break;
+    case LOADSTOREMULTI_STMIB: load = 0; start = 4;           wback = size;      break;
+    case LOADSTOREMULTI_STMDA: load = 0; start = 4 - size;    wback = 0u - size; break;
+    case LOADSTOREMULTI_STMDB: load = 0; start = 0u - size;   wback = 0u - size; break;
+    case LOADSTOREMULTI_LDMIA: load = 1; start = 0;           wback = size;      break;
+    case LOADSTOREMULTI_LDMIB: load = 1; start = 4;           wback = size;      break;
+    case LOADSTOREMULTI_LDMDA: load = 1; start = 4 - size;    wback = 0u - size; break;
+    case LOADSTOREMULTI_LDMDB: load = 1; start = 0u - size;   wback = 0u - size; break;
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='LOADSTOREMULTI', name='%s'", intr->gaddr, intr->name);
-        break;
+        return;
     }
+
+    // Every mode transfers the lowest register to the lowest address, in ascending order
+    x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+    x86_emit_add_r_imm32(xlat, X86_REG_EAX, (uint32_t)mm->base + start); // guest -> host
+    for (int i = 0; i <= 15; i++) {
+        if (!(intr->reg_list & (1u << i))) continue;
+        if (load) {
+            x86_emit_mov_r_rm32(xlat, X86_REG_ECX, X86_REG_EAX);
+            x86_emit_mov_m32_r(xlat, &cpu->reg[i], X86_REG_ECX);
+        } else {
+            x86_emit_mov_r_m32(xlat, X86_REG_ECX, &cpu->reg[i]);
+            x86_emit_mov_rm32_r(xlat, X86_REG_EAX, X86_REG_ECX);
+        }
+        if (intr->reg_list >> (i + 1)) x86_emit_add_r_imm8(xlat, X86_REG_EAX, 4);
+    }
+
+    if (intr->flags & INTR_FLAGS_WRITEBACK) {
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_add_r_imm32(xlat, X86_REG_EAX, wback);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->srcn_reg], X86_REG_EAX);
+    }
+
+    if (intr->flags & INTR_FLAGS_WRITE_PC)
+        encode_jump_rm32(xlat, X86_REG_ECX); // PC is loaded last, through ECX
 }
 
 static void encode_branch(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs) {

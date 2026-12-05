@@ -1153,6 +1153,127 @@ static void decode_a_8_8_48_a1(uint32_t insn, struct intr *intr) {
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.58 - LDM/LDMIA/LDMFD (ARM)
+//   - LDM<c> <Rn>{!}, <registers>
+//   - cond 100010 W 1 Rn register_list(16)
+static void decode_a_8_8_58_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b100010 || bit(insn, 20) != 1) {
+        impossible(insn, intr, "LDM/LDMIA/LDMFD (ARM)");
+        return;
+    }
+
+    uint32_t w        = bit (insn, 21);
+    uint32_t rn       = bits(insn, 19, 16);
+    uint32_t reg_list = bits(insn, 15,  0);
+
+    if (w == 1 && rn == 0b1101 && bit_count(reg_list) > 1) {
+        impossible(insn, intr, "SEE POP (ARM)");
+        return;
+    }
+
+    if (rn == CPU_REG_PC || bit_count(reg_list) < 1 ||
+        (w && bit(reg_list, rn))) {
+        unpredictable(insn, intr, "LDM/LDMIA/LDMFD (ARM)");
+        return;
+    }
+
+    intr->name     = "LDM/LDMIA/LDMFD (ARM)";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_LDMIA;
+    intr->srcn_reg = rn;
+    intr->reg_list = reg_list;
+
+    if (w)                         intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (bit(reg_list, CPU_REG_PC)) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.59 - LDMDA/LDMFA
+//   - LDMDA<c> <Rn>{!}, <registers>
+//   - cond 100000 W 1 Rn register_list(16)
+static void decode_a_8_8_59_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b100000 || bit(insn, 20) != 1) {
+        impossible(insn, intr, "LDMDA/LDMFA");
+        return;
+    }
+
+    uint32_t w        = bit (insn, 21);
+    uint32_t rn       = bits(insn, 19, 16);
+    uint32_t reg_list = bits(insn, 15,  0);
+
+    if (rn == CPU_REG_PC || bit_count(reg_list) < 1 ||
+        (w && bit(reg_list, rn))) {
+        unpredictable(insn, intr, "LDMDA/LDMFA");
+        return;
+    }
+
+    intr->name     = "LDMDA/LDMFA";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_LDMDA;
+    intr->srcn_reg = rn;
+    intr->reg_list = reg_list;
+
+    if (w)                         intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (bit(reg_list, CPU_REG_PC)) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.60 - LDMDB/LDMEA
+//   - LDMDB<c> <Rn>{!}, <registers>
+//   - cond 100100 W 1 Rn register_list(16)
+static void decode_a_8_8_60_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b100100 || bit(insn, 20) != 1) {
+        impossible(insn, intr, "LDMDB/LDMEA");
+        return;
+    }
+
+    uint32_t w        = bit (insn, 21);
+    uint32_t rn       = bits(insn, 19, 16);
+    uint32_t reg_list = bits(insn, 15,  0);
+
+    if (rn == CPU_REG_PC || bit_count(reg_list) < 1 ||
+        (w && bit(reg_list, rn))) {
+        unpredictable(insn, intr, "LDMDB/LDMEA");
+        return;
+    }
+
+    intr->name     = "LDMDB/LDMEA";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_LDMDB;
+    intr->srcn_reg = rn;
+    intr->reg_list = reg_list;
+
+    if (w)                         intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (bit(reg_list, CPU_REG_PC)) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.61 - LDMIB/LDMED
+//   - LDMIB<c> <Rn>{!}, <registers>
+//   - cond 100110 W 1 Rn register_list(16)
+static void decode_a_8_8_61_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b100110 || bit(insn, 20) != 1) {
+        impossible(insn, intr, "LDMIB/LDMED");
+        return;
+    }
+
+    uint32_t w        = bit (insn, 21);
+    uint32_t rn       = bits(insn, 19, 16);
+    uint32_t reg_list = bits(insn, 15,  0);
+
+    if (rn == CPU_REG_PC || bit_count(reg_list) < 1 ||
+        (w && bit(reg_list, rn))) {
+        unpredictable(insn, intr, "LDMIB/LDMED");
+        return;
+    }
+
+    intr->name     = "LDMIB/LDMED";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_LDMIB;
+    intr->srcn_reg = rn;
+    intr->reg_list = reg_list;
+
+    if (w)                         intr->flags |= INTR_FLAGS_WRITEBACK;
+    if (bit(reg_list, CPU_REG_PC)) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
 // Manual A8.8.132 - POP (ARM) A1
 //   - POP<c> <registers>
 //   - cond 100010 1 1 1101 register_list(16)
@@ -1165,7 +1286,7 @@ static void decode_a_8_8_132_a1(uint32_t insn, struct intr *intr) {
     uint32_t reg_list = bits(insn, 15, 0);
 
     if (bit_count(reg_list) < 2) {
-        unimplemented(insn, intr, "LDM/LDMIA/LDMFD");
+        decode_a_8_8_58_a1(insn, intr);
         return;
     }
 
@@ -1869,6 +1990,38 @@ static void decode_a_8_8_124_a1(uint32_t insn, struct intr *intr) {
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.201 - STMDB (STMFD)
+//   - STMDB<c> <Rn>{!}, <registers>
+//   - cond 100100 W 0 Rn register_list(16)
+static void decode_a_8_8_201_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b100100 || bit(insn, 20) != 0) {
+        impossible(insn, intr, "STMDB (STMFD)");
+        return;
+    }
+
+    uint32_t w        = bit (insn, 21);
+    uint32_t rn       = bits(insn, 19, 16);
+    uint32_t reg_list = bits(insn, 15,  0);
+
+    if (w == 1 && rn == 0b1101 && bit_count(reg_list) >= 2) {
+        impossible(insn, intr, "SEE PUSH");
+        return;
+    }
+
+    if (rn == CPU_REG_PC || bit_count(reg_list) < 1) {
+        unpredictable(insn, intr, "STMDB (STMFD)");
+        return;
+    }
+
+    intr->name     = "STMDB (STMFD)";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_STMDB;
+    intr->srcn_reg = rn;
+    intr->reg_list = reg_list;
+
+    if (w) intr->flags |= INTR_FLAGS_WRITEBACK;
+}
+
 // Manual A8.8.133 - PUSH A1
 //   - PUSH<c> <registers>
 //   - cond 100100 1 0 1101 register_list(16)
@@ -1881,7 +2034,7 @@ static void decode_a_8_8_133_a1(uint32_t insn, struct intr *intr) {
     uint32_t reg_list = bits(insn, 15, 0);
 
     if (bit_count(reg_list) < 2) {
-        unimplemented(insn, intr, "STMDB/STMFD");
+        decode_a_8_8_201_a1(insn, intr);
         return;
     }
 
@@ -2349,6 +2502,87 @@ static void decode_a_8_8_163_a1(uint32_t insn, struct intr *intr) {
     intr->shft_type = shft_type;
 
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.199 - STM (STMIA, STMEA)
+//   - STM<c> <Rn>{!}, <registers>
+//   - cond 100010 W 0 Rn register_list(16)
+static void decode_a_8_8_199_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b100010 || bit(insn, 20) != 0) {
+        impossible(insn, intr, "STM (STMIA, STMEA)");
+        return;
+    }
+
+    uint32_t w        = bit (insn, 21);
+    uint32_t rn       = bits(insn, 19, 16);
+    uint32_t reg_list = bits(insn, 15,  0);
+
+    if (rn == CPU_REG_PC || bit_count(reg_list) < 1) {
+        unpredictable(insn, intr, "STM (STMIA, STMEA)");
+        return;
+    }
+
+    intr->name     = "STM (STMIA, STMEA)";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_STMIA;
+    intr->srcn_reg = rn;
+    intr->reg_list = reg_list;
+
+    if (w) intr->flags |= INTR_FLAGS_WRITEBACK;
+}
+
+// Manual A8.8.200 - STMDA (STMED)
+//   - STMDA<c> <Rn>{!}, <registers>
+//   - cond 100000 W 0 Rn register_list(16)
+static void decode_a_8_8_200_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b100000 || bit(insn, 20) != 0) {
+        impossible(insn, intr, "STMDA (STMED)");
+        return;
+    }
+
+    uint32_t w        = bit (insn, 21);
+    uint32_t rn       = bits(insn, 19, 16);
+    uint32_t reg_list = bits(insn, 15,  0);
+
+    if (rn == CPU_REG_PC || bit_count(reg_list) < 1) {
+        unpredictable(insn, intr, "STMDA (STMED)");
+        return;
+    }
+
+    intr->name     = "STMDA (STMED)";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_STMDA;
+    intr->srcn_reg = rn;
+    intr->reg_list = reg_list;
+
+    if (w) intr->flags |= INTR_FLAGS_WRITEBACK;
+}
+
+// Manual A8.8.202 - STMIB (STMFA)
+//   - STMIB<c> <Rn>{!}, <registers>
+//   - cond 100110 W 0 Rn register_list(16)
+static void decode_a_8_8_202_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 22) != 0b100110 || bit(insn, 20) != 0) {
+        impossible(insn, intr, "STMIB (STMFA)");
+        return;
+    }
+
+    uint32_t w        = bit (insn, 21);
+    uint32_t rn       = bits(insn, 19, 16);
+    uint32_t reg_list = bits(insn, 15,  0);
+
+    if (rn == CPU_REG_PC || bit_count(reg_list) < 1) {
+        unpredictable(insn, intr, "STMIB (STMFA)");
+        return;
+    }
+
+    intr->name     = "STMIB (STMFA)";
+    intr->family   = INTR_FAM_LOADSTOREMULTI;
+    intr->opcode   = LOADSTOREMULTI_STMIB;
+    intr->srcn_reg = rn;
+    intr->reg_list = reg_list;
+
+    if (w) intr->flags |= INTR_FLAGS_WRITEBACK;
 }
 
 // Manual A8.8.204 - STR (immediate, ARM)
@@ -3421,18 +3655,18 @@ static void decode_a_5_5(uint32_t insn, struct intr *intr) {
     uint32_t op = bits(insn, 25, 20);
     uint32_t rn = bits(insn, 19, 16);
     uint32_t r  = bit (insn, 15);
-    if      (BC(op, 0000x0))                           unimplemented(insn, intr, "STMDA (STMED)");
-    else if (BC(op, 0000x1))                           unimplemented(insn, intr, "LDMDA/LDMFA");
-    else if (BC(op, 0010x0))                           unimplemented(insn, intr, "STM (STMIA, STMEA)");
-    else if (BC(op, 001001))                           unimplemented(insn, intr, "LDM/LDMIA/LDMFD");
-    else if (BC(op, 001011)           && rn != 0b1101) unimplemented(insn, intr, "LDM/LDMIA/LDMFD");
+    if      (BC(op, 0000x0))                           decode_a_8_8_200_a1(insn, intr);
+    else if (BC(op, 0000x1))                           decode_a_8_8_59_a1(insn, intr);
+    else if (BC(op, 0010x0))                           decode_a_8_8_199_a1(insn, intr);
+    else if (BC(op, 001001))                           decode_a_8_8_58_a1(insn, intr);
+    else if (BC(op, 001011)           && rn != 0b1101) decode_a_8_8_58_a1(insn, intr);
     else if (BC(op, 001011)           && rn == 0b1101) decode_a_8_8_132_a1(insn, intr);
-    else if (BC(op, 010000))                           unimplemented(insn, intr, "STMDB (STMFD)");
-    else if (BC(op, 010010)           && rn != 0b1101) unimplemented(insn, intr, "STMDB (STMFD)");
+    else if (BC(op, 010000))                           decode_a_8_8_201_a1(insn, intr);
+    else if (BC(op, 010010)           && rn != 0b1101) decode_a_8_8_201_a1(insn, intr);
     else if (BC(op, 010010)           && rn == 0b1101) decode_a_8_8_133_a1(insn, intr);
-    else if (BC(op, 0100x1))                           unimplemented(insn, intr, "LDMDB/LDMEA");
-    else if (BC(op, 0110x0))                           unimplemented(insn, intr, "STMID (STMFA)");
-    else if (BC(op, 0110x1))                           unimplemented(insn, intr, "LDMIB/LDMED");
+    else if (BC(op, 0100x1))                           decode_a_8_8_60_a1(insn, intr);
+    else if (BC(op, 0110x0))                           decode_a_8_8_202_a1(insn, intr);
+    else if (BC(op, 0110x1))                           decode_a_8_8_61_a1(insn, intr);
     else if (BC(op, 0xx1x0))                           unimplemented(insn, intr, "STM (User registers)");
     else if (BC(op, 0xx1x1) && r == 0)                 unimplemented(insn, intr, "LDM (User registers)");
     else if (BC(op, 0xx1x1) && r == 1)                 unimplemented(insn, intr, "LDM (exception return)");
