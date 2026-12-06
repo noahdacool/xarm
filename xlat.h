@@ -14,7 +14,9 @@ struct xlat {
     byte *xbuf;
     size_t xbuf_sz;
     size_t xbuf_used;
-    size_t xbuf_off;
+
+    gaddr_t code_lo;
+    gaddr_t code_hi;
 
     byte **amap;
     size_t nmap;

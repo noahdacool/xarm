@@ -4922,7 +4922,7 @@ static void decode_a_5_1(uint32_t insn, struct intr *intr) {
 static void decode_arm(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct hargs *hargs __attribute__((unused))) {
     intr->insn_sz = 4;
 
-    if (gaddr > mm->size - intr->insn_sz) {
+    if (gaddr > mm->size - KUSER_SIZE - intr->insn_sz && gaddr < -KUSER_SIZE) {
         warning("Instruction address 0x%08x out of guest memory range", gaddr);
         intr->status = INTR_STATUS_ERROR;
         return;
@@ -4940,7 +4940,7 @@ static void decode_thumb(struct mm *mm, gaddr_t gaddr, struct intr *intr, struct
     intr->insn_sz = 4;
     intr->flags |= INTR_FLAGS_THUMB;
 
-    if (gaddr > mm->size - intr->insn_sz) {
+    if (gaddr > mm->size - KUSER_SIZE - intr->insn_sz && gaddr < -KUSER_SIZE) {
         warning("Instruction address 0x%08x out of guest memory range", gaddr);
         intr->status = INTR_STATUS_ERROR;
         return;

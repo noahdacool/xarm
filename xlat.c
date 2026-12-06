@@ -19,11 +19,13 @@ static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__
     if (code_lo % MIN_INSTR_SIZE) code_lo -= code_lo % MIN_INSTR_SIZE;
     if (code_hi % MIN_INSTR_SIZE) code_hi += MIN_INSTR_SIZE - (code_hi % MIN_INSTR_SIZE);
 
-    xlat->nmap = (code_hi - code_lo) / MIN_INSTR_SIZE;
+    xlat->nmap = (code_hi - code_lo + KUSER_SIZE) / MIN_INSTR_SIZE;
     xlat->amap = calloc(xlat->nmap, sizeof(*xlat->amap));
     if (!xlat->amap) fatal("Out of memory");
 
-    xlat->xbuf_off = code_lo;
+    xlat->code_lo = code_lo;
+    xlat->code_hi = code_hi;
+
     xlat->xbuf_sz = code_bytes * XBUF_FACTOR;
     if (xlat->xbuf_sz < XBUF_MIN) xlat->xbuf_sz = XBUF_MIN;
     xlat->xbuf = mmap(NULL, xlat->xbuf_sz, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -39,18 +41,22 @@ static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__
 }
 
 int xlat_in_range(struct xlat *xlat, gaddr_t gaddr) {
-    return (gaddr - xlat->xbuf_off) / MIN_INSTR_SIZE < xlat->nmap;
+    return (gaddr >= xlat->code_lo && gaddr < xlat->code_hi) || gaddr >= -KUSER_SIZE;
 }
 
 static void xlat_add_amap(struct xlat *xlat, gaddr_t gaddr, byte *haddr) {
-    size_t idx = (gaddr - xlat->xbuf_off) / MIN_INSTR_SIZE;
-    if (idx >= xlat->nmap) fatal("Address 0x%08x out of translation range", gaddr);
+    size_t idx = 0;
+    if (gaddr >= xlat->code_lo && gaddr < xlat->code_hi) idx = (gaddr + KUSER_SIZE - xlat->code_lo) / MIN_INSTR_SIZE;
+    else if (gaddr >= -KUSER_SIZE)                       idx = (gaddr + KUSER_SIZE) / MIN_INSTR_SIZE;
+    else fatal("Address 0x%08x out of translation range", gaddr);
     xlat->amap[idx] = haddr;
 }
 
 void xlat_get_amap(struct xlat *xlat, gaddr_t gaddr, byte **haddr) {
-    size_t idx = (gaddr - xlat->xbuf_off) / MIN_INSTR_SIZE;
-    if (idx >= xlat->nmap) fatal("Address 0x%08x out of translation range", gaddr);
+    size_t idx = 0;
+    if (gaddr >= xlat->code_lo && gaddr < xlat->code_hi) idx = (gaddr + KUSER_SIZE - xlat->code_lo) / MIN_INSTR_SIZE;
+    else if (gaddr >= -KUSER_SIZE)                       idx = (gaddr + KUSER_SIZE) / MIN_INSTR_SIZE;
+    else fatal("Address 0x%08x out of translation range", gaddr);
     *haddr = xlat->amap[idx];
 }
 
