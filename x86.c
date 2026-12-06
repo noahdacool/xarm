@@ -37,6 +37,7 @@
 // Group-1 opcode extensions (80/81/83 /n)
 #define GRP1_ADD 0
 #define GRP1_OR  1
+#define GRP1_ADC 2
 #define GRP1_AND 4
 #define GRP1_SUB 5
 #define GRP1_XOR 6
@@ -278,6 +279,13 @@ void x86_emit_adc_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     emit8(xlat, 0x13); // adc r32, r/m32  (r += [m32] + CF)
     emit_modrm_abs(xlat, r, m32);
     asm_line(xlat, at, "adc %s, [%s]", R32(r), resolve_addr(m32, 1));
+}
+
+void x86_emit_adc_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
+    size_t at = xlat->xbuf_used;
+    check_r32(r, __func__);
+    emit_grp1_r32_imm(xlat, GRP1_ADC, r, imm8); // adc r32, imm8 (zero-extended)
+    asm_line(xlat, at, "adc %s, 0x%x", R32(r), imm8);
 }
 
 void x86_emit_add_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8) {
@@ -645,6 +653,13 @@ void x86_emit_mul_m32(struct xlat *xlat, uint32_t *m32) {
     emit8(xlat, 0xF7); // mul r/m32 (F7 /4): EDX:EAX = EAX * r/m32, unsigned
     emit_modrm_abs(xlat, 4, m32);
     asm_line(xlat, at, "mul dword [%s]", resolve_addr(m32, 1));
+}
+
+void x86_emit_imul_m32(struct xlat *xlat, uint32_t *m32) {
+    size_t at = xlat->xbuf_used;
+    emit8(xlat, 0xF7); // imul r/m32 (F7 /5): EDX:EAX = EAX * r/m32, signed
+    emit_modrm_abs(xlat, 5, m32);
+    asm_line(xlat, at, "imul dword [%s]", resolve_addr(m32, 1));
 }
 
 void x86_emit_cmp_m8_imm8(struct xlat *xlat, uint8_t *m8, uint8_t imm8) {

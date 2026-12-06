@@ -220,6 +220,15 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         encode_jump_rm32(xlat, X86_REG_EAX);
 }
 
+// Set N and Z from the 64-bit result in EDX:EAX (also stored in RdHi). C and V are unchanged.
+// Clobbers EAX.
+static void encode_flags64(struct xlat *xlat, struct intr *intr, struct cpu *cpu) {
+    x86_emit_test_r_r(xlat, X86_REG_EDX, X86_REG_EDX);
+    x86_emit_setcc_m8(xlat, X86_CC_S, &cpu->apsr_n);                  // N = bit 63
+    x86_emit_or_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->dsth_reg]); // RdLo | RdHi
+    x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);                  // Z = all 64 bits zero
+}
+
 static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cpu, struct hargs *hargs __attribute__((unused))) {
     switch (intr->opcode) {
     case MULTIPLY_MUL:
@@ -233,19 +242,41 @@ static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_add_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->accm_reg]);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
+    case MULTIPLY_MLS:
+        // Ra - Rn * Rm (no S variant)
+        x86_emit_mov_r_m32(xlat, X86_REG_ECX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_imul_r_m32(xlat, X86_REG_ECX, &cpu->reg[intr->srcm_reg]);
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->accm_reg]);
+        x86_emit_sub_r_r(xlat, X86_REG_EAX, X86_REG_ECX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
+        break;
     case MULTIPLY_UMULL:
-        // EDX:EAX = Rn * Rm (unsigned 64-bit product)
+    case MULTIPLY_UMLAL:
+    case MULTIPLY_UMAAL:
+    case MULTIPLY_SMULL:
+    case MULTIPLY_SMLAL:
+        // EDX:EAX = Rn * Rm as a 64-bit product (signed for SMULL/SMLAL)
         x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
-        x86_emit_mul_m32(xlat, &cpu->reg[intr->srcm_reg]);
+        if (intr->opcode == MULTIPLY_SMULL || intr->opcode == MULTIPLY_SMLAL)
+            x86_emit_imul_m32(xlat, &cpu->reg[intr->srcm_reg]);
+        else
+            x86_emit_mul_m32(xlat, &cpu->reg[intr->srcm_reg]);
+
+        if (intr->opcode == MULTIPLY_UMLAL || intr->opcode == MULTIPLY_SMLAL) {
+            // EDX:EAX += RdHi:RdLo (the carry chain is the same for signed and unsigned)
+            x86_emit_add_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->dest_reg]);
+            x86_emit_adc_r_m32(xlat, X86_REG_EDX, &cpu->reg[intr->dsth_reg]);
+        } else if (intr->opcode == MULTIPLY_UMAAL) {
+            // EDX:EAX += zero-extended RdLo, then += zero-extended RdHi (cannot overflow 64 bits)
+            x86_emit_add_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->dest_reg]);
+            x86_emit_adc_r_imm8(xlat, X86_REG_EDX, 0);
+            x86_emit_add_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->dsth_reg]);
+            x86_emit_adc_r_imm8(xlat, X86_REG_EDX, 0);
+        }
+
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dsth_reg], X86_REG_EDX);
-        if (intr->flags & INTR_FLAGS_SET_FLAGS) {
-            // N is bit 63, Z tests all 64 bits. C and V are unchanged.
-            x86_emit_test_r_r(xlat, X86_REG_EDX, X86_REG_EDX);
-            x86_emit_setcc_m8(xlat, X86_CC_S, &cpu->apsr_n);
-            x86_emit_or_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->dsth_reg]); // RdLo | RdHi
-            x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);
-        }
+        if (intr->flags & INTR_FLAGS_SET_FLAGS) encode_flags64(xlat, intr, cpu);
         return; // flags handled above: the 32-bit flag update below does not apply
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='MULTIPLY', name='%s'", intr->gaddr, intr->name);

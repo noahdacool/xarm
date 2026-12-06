@@ -2441,6 +2441,38 @@ static void decode_a_8_8_100_a1(uint32_t insn, struct intr *intr) {
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.101 - MLS
+//   - MLS<c> <Rd>, <Rn>, <Rm>, <Ra>
+//   - cond 00000110 Rd Ra Rm 1001 Rn
+static void decode_a_8_8_101_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00000110 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "MLS");
+        return;
+    }
+
+    uint32_t rd = bits(insn, 19, 16);
+    uint32_t ra = bits(insn, 15, 12);
+    uint32_t rm = bits(insn, 11,  8);
+    uint32_t rn = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        ra == CPU_REG_PC) {
+        unpredictable(insn, intr, "MLS");
+        return;
+    }
+
+    intr->name      = "MLS";
+    intr->family    = INTR_FAM_MULTIPLY;
+    intr->opcode    = MULTIPLY_MLS;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->accm_reg  = ra;
+}
+
 // Manual A8.8.102 - MOV (immediate) A1
 //   - MOV{S}<c> <Rd>, #<const>
 //   - cond 00 1 1101 S 0000 Rd imm12
@@ -3307,6 +3339,78 @@ static void decode_a_8_8_163_a1(uint32_t insn, struct intr *intr) {
     intr->srcn_reg  = rn;
     intr->shft_reg  = rs;
     intr->shft_type = shft_type;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.178 - SMLAL
+//   - SMLAL{S}<c> <RdLo>, <RdHi>, <Rn>, <Rm>
+//   - cond 0000111 S RdHi RdLo Rm 1001 Rn
+static void decode_a_8_8_178_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000111 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "SMLAL");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rdhi = bits(insn, 19, 16);
+    uint32_t rdlo = bits(insn, 15, 12);
+    uint32_t rm   = bits(insn, 11,  8);
+    uint32_t rn   = bits(insn,  3,  0);
+
+    if (rdlo == CPU_REG_PC ||
+        rdhi == CPU_REG_PC ||
+        rn   == CPU_REG_PC ||
+        rm   == CPU_REG_PC ||
+        rdhi == rdlo) {
+        unpredictable(insn, intr, "SMLAL");
+        return;
+    }
+
+    intr->name      = "SMLAL";
+    intr->family    = INTR_FAM_MULTIPLY;
+    intr->opcode    = MULTIPLY_SMLAL;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rdlo;
+    intr->dsth_reg  = rdhi;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
+// Manual A8.8.189 - SMULL
+//   - SMULL{S}<c> <RdLo>, <RdHi>, <Rn>, <Rm>
+//   - cond 0000110 S RdHi RdLo Rm 1001 Rn
+static void decode_a_8_8_189_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000110 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "SMULL");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rdhi = bits(insn, 19, 16);
+    uint32_t rdlo = bits(insn, 15, 12);
+    uint32_t rm   = bits(insn, 11,  8);
+    uint32_t rn   = bits(insn,  3,  0);
+
+    if (rdlo == CPU_REG_PC ||
+        rdhi == CPU_REG_PC ||
+        rn   == CPU_REG_PC ||
+        rm   == CPU_REG_PC ||
+        rdhi == rdlo) {
+        unpredictable(insn, intr, "SMULL");
+        return;
+    }
+
+    intr->name      = "SMULL";
+    intr->family    = INTR_FAM_MULTIPLY;
+    intr->opcode    = MULTIPLY_SMULL;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rdlo;
+    intr->dsth_reg  = rdhi;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
 
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
@@ -4264,6 +4368,75 @@ static void decode_a_8_8_242_a1(uint32_t insn, struct intr *intr) {
     intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.255 - UMAAL
+//   - UMAAL<c> <RdLo>, <RdHi>, <Rn>, <Rm>
+//   - cond 00000100 RdHi RdLo Rm 1001 Rn
+static void decode_a_8_8_255_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00000100 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "UMAAL");
+        return;
+    }
+
+    uint32_t rdhi = bits(insn, 19, 16);
+    uint32_t rdlo = bits(insn, 15, 12);
+    uint32_t rm   = bits(insn, 11,  8);
+    uint32_t rn   = bits(insn,  3,  0);
+
+    if (rdlo == CPU_REG_PC ||
+        rdhi == CPU_REG_PC ||
+        rn   == CPU_REG_PC ||
+        rm   == CPU_REG_PC ||
+        rdhi == rdlo) {
+        unpredictable(insn, intr, "UMAAL");
+        return;
+    }
+
+    intr->name      = "UMAAL";
+    intr->family    = INTR_FAM_MULTIPLY;
+    intr->opcode    = MULTIPLY_UMAAL;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rdlo;
+    intr->dsth_reg  = rdhi;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+}
+
+// Manual A8.8.256 - UMLAL
+//   - UMLAL{S}<c> <RdLo>, <RdHi>, <Rn>, <Rm>
+//   - cond 0000101 S RdHi RdLo Rm 1001 Rn
+static void decode_a_8_8_256_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000101 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "UMLAL");
+        return;
+    }
+
+    uint32_t s    = bit (insn, 20);
+    uint32_t rdhi = bits(insn, 19, 16);
+    uint32_t rdlo = bits(insn, 15, 12);
+    uint32_t rm   = bits(insn, 11,  8);
+    uint32_t rn   = bits(insn,  3,  0);
+
+    if (rdlo == CPU_REG_PC ||
+        rdhi == CPU_REG_PC ||
+        rn   == CPU_REG_PC ||
+        rm   == CPU_REG_PC ||
+        rdhi == rdlo) {
+        unpredictable(insn, intr, "UMLAL");
+        return;
+    }
+
+    intr->name      = "UMLAL";
+    intr->family    = INTR_FAM_MULTIPLY;
+    intr->opcode    = MULTIPLY_UMLAL;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rdlo;
+    intr->dsth_reg  = rdhi;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
 // Manual A8.8.257 - UMULL
 //   - UMULL{S}<c> <RdLo>, <RdHi>, <Rn>, <Rm>
 //   - cond 0000100 S RdHi RdLo Rm 1001 Rn
@@ -4445,14 +4618,14 @@ static void decode_a_5_2_5(uint32_t insn, struct intr *intr) {
     uint32_t op = bits(insn, 23, 20);
     if      (BC(op, 000x)) decode_a_8_8_114_a1(insn, intr);
     else if (BC(op, 001x)) decode_a_8_8_100_a1(insn, intr);
-    else if (BC(op, 0100)) unimplemented(insn, intr, "UMAAL");
+    else if (BC(op, 0100)) decode_a_8_8_255_a1(insn, intr);
     else if (BC(op, 0101)) undefined(insn, intr, "Multiply and multiply accumulate");
-    else if (BC(op, 0110)) unimplemented(insn, intr, "MLS");
+    else if (BC(op, 0110)) decode_a_8_8_101_a1(insn, intr);
     else if (BC(op, 0111)) undefined(insn, intr, "Multiply and multiply accumulate");
     else if (BC(op, 100x)) decode_a_8_8_257_a1(insn, intr);
-    else if (BC(op, 101x)) unimplemented(insn, intr, "UMLAL");
-    else if (BC(op, 110x)) unimplemented(insn, intr, "SMULL");
-    else if (BC(op, 111x)) unimplemented(insn, intr, "SMLAL");
+    else if (BC(op, 101x)) decode_a_8_8_256_a1(insn, intr);
+    else if (BC(op, 110x)) decode_a_8_8_189_a1(insn, intr);
+    else if (BC(op, 111x)) decode_a_8_8_178_a1(insn, intr);
     else unknown(insn, intr, "Multiply and multiply accumulate");
 }
 
