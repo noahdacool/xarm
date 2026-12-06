@@ -25,29 +25,6 @@ void sys_init(struct mm *mm, struct cpu *cpu, struct hargs *hargs) {
     sys_hargs = hargs;
 }
 
-const char *sys_name(uint32_t syscall_num) {
-    switch (syscall_num) {
-    case SYS_ARM_EXIT:               return "exit";
-    case SYS_ARM_WRITE:              return "write";
-    case SYS_ARM_BRK:                return "brk";
-    case SYS_ARM_IOCTL:              return "ioctl";
-    case SYS_ARM_MPROTECT:           return "mprotect";
-    case SYS_ARM_WRITEV:             return "writev";
-    case SYS_ARM_UGETRLIMIT:         return "ugetrlimit";
-    case SYS_ARM_MMAP2:              return "mmap2";
-    case SYS_ARM_EXITGROUP:          return "exit_group";
-    case SYS_ARM_SETTIDADDRESS:      return "set_tid_address";
-    case SYS_ARM_CLOCKGETTIME:       return "clock_gettime";
-    case SYS_ARM_READLINKAT:         return "readlinkat";
-    case SYS_ARM_SETROBUSTLIST:      return "set_robust_list";
-    case SYS_ARM_GETRANDOM:          return "getrandom";
-    case SYS_ARM_RSEQ:               return "rseq";
-    case SYS_ARM_CLOCKGETTIME64:     return "clock_gettime64";
-    case SYS_ARM_SETTLS:             return "set_tls";
-    default:                         return "<unknown>";
-    }
-}
-
 // Translate a guest buffer passed to a syscall. Returns NULL if any part of
 // [gaddr, gaddr + len) lies outside guest memory, so the caller can fail with
 // -EFAULT instead of letting the host kernel touch emulator memory.
@@ -72,7 +49,13 @@ static int32_t rt_ret(long r) {
     return r < 0 ? -errno : (int32_t)r;
 }
 
-static int32_t rt_sys_write(int fd, gaddr_t buf, uint32_t len) {
+static uint32_t sys_read(int fd, gaddr_t buf, uint32_t len) {
+    void *hbuf = rt_g2h(buf, len);
+    if (!hbuf) return -EFAULT;
+    return rt_ret(read(fd, hbuf, len));
+}
+
+static int32_t sys_write(int fd, gaddr_t buf, uint32_t len) {
     void *hbuf = rt_g2h(buf, len);
     if (!hbuf) return -EFAULT;
     return rt_ret(write(fd, hbuf, len));
@@ -83,7 +66,7 @@ static gaddr_t page_up(gaddr_t a) { return (a + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1
 // The heap grows up from brk_start; mmap regions grow down from mmap_next.
 // Like Linux, brk never fails with -errno: it returns the new break on
 // success and the unchanged break otherwise (brk(0) is how libc queries it).
-static int32_t rt_sys_brk(gaddr_t addr) {
+static int32_t sys_brk(gaddr_t addr) {
     gaddr_t old_brk = sys_mm->brk_cur;
     if (addr < sys_mm->brk_start) return old_brk;
     if (addr > sys_mm->mmap_next || page_up(addr) > sys_mm->mmap_next) return old_brk;
@@ -96,7 +79,7 @@ static int32_t rt_sys_brk(gaddr_t addr) {
     return addr;
 }
 
-static int32_t rt_sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
+static int32_t sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
     // Only requests whose argument is a pointer of known size are passed
     // through; an unknown request could be a guest pointer the host would
     // write through without translation.
@@ -113,7 +96,7 @@ static int32_t rt_sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
     return rt_ret(ioctl(fd, req, harg));
 }
 
-static int32_t rt_sys_writev(int fd, gaddr_t iov, int32_t cnt) {
+static int32_t sys_writev(int fd, gaddr_t iov, int32_t cnt) {
     if (cnt < 0 || cnt > SYS_UIO_MAXIOV) return -EINVAL;
     if (cnt == 0) return 0;
     const uint32_t *giov = rt_g2h(iov, cnt * 2 * sizeof(uint32_t)); // {base, len} pairs
@@ -145,7 +128,7 @@ static int host_prot(uint32_t prot) {
 // page is also a host page. A guest mapping is placed by mapping the host
 // pages at base + gaddr with MAP_FIXED, which replaces whatever was there.
 // That gives file mappings and fresh zeroed anonymous pages for free.
-static int32_t rt_sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t flags, int32_t fd, uint32_t pgoff) {
+static int32_t sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t flags, int32_t fd, uint32_t pgoff) {
     uint32_t type = flags & SYS_MAP_TYPE;
     if (len == 0 || (type != MAP_SHARED && type != MAP_PRIVATE)) return -EINVAL;
     if (len > sys_mm->stack_limit) return -ENOMEM;
@@ -188,7 +171,7 @@ static int32_t rt_sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t 
     return (int32_t)gaddr;
 }
 
-static int32_t rt_sys_mprotect(gaddr_t addr, uint32_t len, uint32_t prot) {
+static int32_t sys_mprotect(gaddr_t addr, uint32_t len, uint32_t prot) {
     if (addr % PAGE_SIZE) return -EINVAL;
     if (prot & ~(uint32_t)(PROT_READ | PROT_WRITE | PROT_EXEC)) return -EINVAL;
     if (len == 0) return 0;
@@ -201,7 +184,7 @@ static int32_t rt_sys_mprotect(gaddr_t addr, uint32_t len, uint32_t prot) {
 
 // ARM's struct rlimit is two 32-bit unsigned longs, where ~0 is infinity.
 // The host's rlim_t may be 64-bit (musl), so values are clamped.
-static int32_t rt_sys_ugetrlimit(uint32_t resource, gaddr_t rlim) {
+static int32_t sys_ugetrlimit(uint32_t resource, gaddr_t rlim) {
     uint32_t *grlim = rt_g2h(rlim, 2 * sizeof(uint32_t));
     if (!grlim) return -EFAULT;
     struct rlimit hrlim;
@@ -220,7 +203,7 @@ static int32_t rt_sys_ugetrlimit(uint32_t resource, gaddr_t rlim) {
 
 // Clock ids are the same on ARM and i386. Guest pointers may be unaligned,
 // so results are copied out with memcpy.
-static int32_t rt_sys_clock_gettime(uint32_t clk, gaddr_t tp) {
+static int32_t sys_clock_gettime(uint32_t clk, gaddr_t tp) {
     void *gtp = rt_g2h(tp, 2 * sizeof(int32_t)); // old_timespec32: {s32 sec, s32 nsec}
     if (!gtp) return -EFAULT;
     struct timespec ts;
@@ -230,7 +213,7 @@ static int32_t rt_sys_clock_gettime(uint32_t clk, gaddr_t tp) {
     return 0;
 }
 
-static int32_t rt_sys_clock_gettime64(uint32_t clk, gaddr_t tp) {
+static int32_t sys_clock_gettime64(uint32_t clk, gaddr_t tp) {
     void *gtp = rt_g2h(tp, 2 * sizeof(int64_t)); // __kernel_timespec: {s64 sec, s64 nsec}
     if (!gtp) return -EFAULT;
     struct timespec ts;
@@ -247,7 +230,7 @@ static int is_proc_self_exe(const char *path) {
     return !strcmp(path, "/proc/self/exe") || !strcmp(path, pid_exe);
 }
 
-static int32_t rt_sys_readlinkat(int32_t dirfd, gaddr_t path, gaddr_t buf, int32_t bufsiz) {
+static int32_t sys_readlinkat(int32_t dirfd, gaddr_t path, gaddr_t buf, int32_t bufsiz) {
     if (bufsiz <= 0) return -EINVAL;
     const char *hpath = rt_g2h_str(path);
     if (!hpath) return -EFAULT;
@@ -265,7 +248,7 @@ static int32_t rt_sys_readlinkat(int32_t dirfd, gaddr_t path, gaddr_t buf, int32
     return rt_ret(readlinkat(dirfd, hpath, hbuf, bufsiz)); // AT_FDCWD is -100 on both
 }
 
-static int32_t rt_sys_getrandom(gaddr_t buf, uint32_t len, uint32_t flags) {
+static int32_t sys_getrandom(gaddr_t buf, uint32_t len, uint32_t flags) {
     void *hbuf = rt_g2h(buf, len);
     if (!hbuf) return -EFAULT;
     return rt_ret(getrandom(hbuf, len, flags)); // GRND_* flags match
@@ -274,7 +257,7 @@ static int32_t rt_sys_getrandom(gaddr_t buf, uint32_t len, uint32_t flags) {
 // Robust futex lists only matter when a thread dies holding a lock, and xarm
 // has a single guest thread. Never pass this to the host: the kernel would
 // record a guest address as a host pointer and walk it at exit.
-static int32_t rt_sys_set_robust_list(gaddr_t head, uint32_t len) {
+static int32_t sys_set_robust_list(gaddr_t head, uint32_t len) {
     (void)head;
     if (len != 3 * sizeof(uint32_t)) return -EINVAL; // sizeof(struct robust_list_head) on ARM
     return 0;
@@ -283,8 +266,32 @@ static int32_t rt_sys_set_robust_list(gaddr_t head, uint32_t len) {
 // Restartable sequences need the kernel to rewrite the guest pc when the
 // thread is preempted, which xarm cannot do. -ENOSYS makes libc fall back.
 // As with set_robust_list, it must never reach the host kernel.
-static int32_t rt_sys_rseq(void) {
+static int32_t sys_rseq(void) {
     return -ENOSYS;
+}
+
+const char *sys_name(uint32_t syscall_num) {
+    switch (syscall_num) {
+    case SYS_ARM_EXIT:               return "exit";
+    case SYS_ARM_READ:               return "read";
+    case SYS_ARM_WRITE:              return "write";
+    case SYS_ARM_BRK:                return "brk";
+    case SYS_ARM_IOCTL:              return "ioctl";
+    case SYS_ARM_MPROTECT:           return "mprotect";
+    case SYS_ARM_WRITEV:             return "writev";
+    case SYS_ARM_UGETRLIMIT:         return "ugetrlimit";
+    case SYS_ARM_MMAP2:              return "mmap2";
+    case SYS_ARM_EXITGROUP:          return "exit_group";
+    case SYS_ARM_SETTIDADDRESS:      return "set_tid_address";
+    case SYS_ARM_CLOCKGETTIME:       return "clock_gettime";
+    case SYS_ARM_READLINKAT:         return "readlinkat";
+    case SYS_ARM_SETROBUSTLIST:      return "set_robust_list";
+    case SYS_ARM_GETRANDOM:          return "getrandom";
+    case SYS_ARM_RSEQ:               return "rseq";
+    case SYS_ARM_CLOCKGETTIME64:     return "clock_gettime64";
+    case SYS_ARM_SETTLS:             return "set_tls";
+    default:                         return "<unknown>";
+    }
 }
 
 int sys_handler() {
@@ -292,21 +299,22 @@ int sys_handler() {
     if (sys_hargs->flags & HARGS_DEBUG) debug("rt_syscall ARM syscall '%s' (num=%d)", sys_name(r[7]), r[7]);
     switch (r[7]) {
     case SYS_ARM_EXIT:                  exit(r[0]);
-    case SYS_ARM_WRITE:                 return rt_sys_write(r[0], r[1], r[2]);
-    case SYS_ARM_BRK:                   return rt_sys_brk(r[0]);
-    case SYS_ARM_IOCTL:                 return rt_sys_ioctl(r[0], r[1], r[2]);
-    case SYS_ARM_MPROTECT:              return rt_sys_mprotect(r[0], r[1], r[2]);
-    case SYS_ARM_WRITEV:                return rt_sys_writev(r[0], r[1], r[2]);
-    case SYS_ARM_UGETRLIMIT:            return rt_sys_ugetrlimit(r[0], r[1]);
-    case SYS_ARM_MMAP2:                 return rt_sys_mmap2(r[0], r[1], r[2], r[3], r[4], r[5]);
+    case SYS_ARM_READ:                  return sys_read(r[0], r[1], r[2]);
+    case SYS_ARM_WRITE:                 return sys_write(r[0], r[1], r[2]);
+    case SYS_ARM_BRK:                   return sys_brk(r[0]);
+    case SYS_ARM_IOCTL:                 return sys_ioctl(r[0], r[1], r[2]);
+    case SYS_ARM_MPROTECT:              return sys_mprotect(r[0], r[1], r[2]);
+    case SYS_ARM_WRITEV:                return sys_writev(r[0], r[1], r[2]);
+    case SYS_ARM_UGETRLIMIT:            return sys_ugetrlimit(r[0], r[1]);
+    case SYS_ARM_MMAP2:                 return sys_mmap2(r[0], r[1], r[2], r[3], r[4], r[5]);
     case SYS_ARM_EXITGROUP:             exit(r[0]);
     case SYS_ARM_SETTIDADDRESS:         return getpid();
-    case SYS_ARM_CLOCKGETTIME:          return rt_sys_clock_gettime(r[0], r[1]);
-    case SYS_ARM_READLINKAT:            return rt_sys_readlinkat(r[0], r[1], r[2], r[3]);
-    case SYS_ARM_SETROBUSTLIST:         return rt_sys_set_robust_list(r[0], r[1]);
-    case SYS_ARM_GETRANDOM:             return rt_sys_getrandom(r[0], r[1], r[2]);
-    case SYS_ARM_RSEQ:                  return rt_sys_rseq();
-    case SYS_ARM_CLOCKGETTIME64:        return rt_sys_clock_gettime64(r[0], r[1]);
+    case SYS_ARM_CLOCKGETTIME:          return sys_clock_gettime(r[0], r[1]);
+    case SYS_ARM_READLINKAT:            return sys_readlinkat(r[0], r[1], r[2], r[3]);
+    case SYS_ARM_SETROBUSTLIST:         return sys_set_robust_list(r[0], r[1]);
+    case SYS_ARM_GETRANDOM:             return sys_getrandom(r[0], r[1], r[2]);
+    case SYS_ARM_RSEQ:                  return sys_rseq();
+    case SYS_ARM_CLOCKGETTIME64:        return sys_clock_gettime64(r[0], r[1]);
     case SYS_ARM_SETTLS:                kuser_set_tls(sys_mm, r[0]); return 0;
     default:                            warning("Unimplemented ARM syscall '%s' (num=%d)", sys_name(r[7]), r[7]); return -ENOSYS;
     }

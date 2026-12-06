@@ -3,6 +3,7 @@
 #include "proc.h"
 
 #define SYS_ARM_EXIT                1
+#define SYS_ARM_READ                3
 #define SYS_ARM_WRITE               4
 #define SYS_ARM_BRK                 45
 #define SYS_ARM_IOCTL               54
