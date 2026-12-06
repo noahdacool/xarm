@@ -150,8 +150,8 @@ void x86_close(void) {
 // Otherwise, convert the address to hex string format.
 // Set 'full' when the value is always an address to add leading zeros.
 static const char *resolve_addr(const void *p, uint8_t full) {
-    static char buf[11];
-    sprintf(buf, full ? "0x%08x" : "0x%x", (uint32_t)p);
+    static char buf[4][11];
+    static int i = 0;
     if      (p ==  x86_mm->base)                         return "mm->base";
     else if (p == &x86_cpu->reg[0])                      return "r0";
     else if (p == &x86_cpu->reg[1])                      return "r1";
@@ -181,7 +181,11 @@ static const char *resolve_addr(const void *p, uint8_t full) {
     else if (p ==  rt_syscall)                           return "rt_syscall";
     else if (p ==  rt_undefined)                         return "rt_undefined";
     else if (p ==  rt_dmb)                               return "rt_dmb";
-    else return buf;
+    else {
+        i = (i + 1) % 4;
+        sprintf(buf[i], full ? "0x%08x" : "0x%x", (uint32_t)p);
+        return buf[i];
+    }
 }
 
 // Write one listing line for the instruction that starts at xbuf offset `at`.
