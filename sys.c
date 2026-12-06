@@ -20,8 +20,11 @@ void sys_init(struct mm *mm, struct cpu *cpu, struct hargs *hargs) {
 const char *sys_name(uint32_t syscall_num) {
     switch (syscall_num) {
     case SYS_ARM_EXIT:               return "exit";
+    case SYS_ARM_WRITE:              return "write";
+    case SYS_ARM_BRK:                return "brk";
     case SYS_ARM_IOCTL:              return "ioctl";
     case SYS_ARM_WRITEV:             return "writev";
+    case SYS_ARM_MMAP2:              return "mmap2";
     case SYS_ARM_EXITGROUP:          return "exit_group";
     case SYS_ARM_SETTIDADDRESS:      return "set_tid_address";
     case SYS_ARM_SETTLS:             return "set_tls";
@@ -44,6 +47,19 @@ static int32_t rt_ret(long r) {
     return r < 0 ? -errno : (int32_t)r;
 }
 
+static int32_t rt_sys_write(int fd, gaddr_t buf, uint32_t len) {
+    void *hbuf = rt_g2h(buf, len);
+    if (!hbuf) return -EFAULT;
+    return rt_ret(write(fd, hbuf, len));
+}
+
+static int32_t rt_sys_brk(gaddr_t addr) {
+    gaddr_t new_brk = addr;
+    if (new_brk >= sys_mm->stack_limit) return -ENOMEM;
+    sys_mm->brk_cur = new_brk;
+    return (int32_t)new_brk;
+}
+
 static int32_t rt_sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
     // Only requests whose argument is a pointer of known size are passed
     // through; an unknown request could be a guest pointer the host would
@@ -61,10 +77,8 @@ static int32_t rt_sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
     return rt_ret(ioctl(fd, req, harg));
 }
 
-#define RT_UIO_MAXIOV 1024 // Linux UIO_MAXIOV
-
 static int32_t rt_sys_writev(int fd, gaddr_t iov, int32_t cnt) {
-    if (cnt < 0 || cnt > RT_UIO_MAXIOV) return -EINVAL;
+    if (cnt < 0 || cnt > SYS_UIO_MAXIOV) return -EINVAL;
     if (cnt == 0) return 0;
     const uint32_t *giov = rt_g2h(iov, cnt * 2 * sizeof(uint32_t)); // {base, len} pairs
     if (!giov) return -EFAULT;
@@ -77,13 +91,21 @@ static int32_t rt_sys_writev(int fd, gaddr_t iov, int32_t cnt) {
     return rt_ret(writev(fd, hiov, cnt));
 }
 
+static void *rt_sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t flags, int32_t fd, uint32_t pgoff) {
+    warning("Unimplemented ARM syscall 'mmap2'");
+    return NULL;
+}
+
 int sys_handler() {
     uint32_t *r = sys_cpu->reg;
     if (sys_hargs->flags & HARGS_DEBUG) debug("rt_syscall ARM syscall '%s' (num=%d)", sys_name(r[7]), r[7]);
     switch (r[7]) {
     case SYS_ARM_EXIT:                  exit(r[0]);
+    case SYS_ARM_WRITE:                 return rt_sys_write(r[0], r[1], r[2]);
+    case SYS_ARM_BRK:                   return rt_sys_brk(r[0]);
     case SYS_ARM_IOCTL:                 return rt_sys_ioctl(r[0], r[1], r[2]);
     case SYS_ARM_WRITEV:                return rt_sys_writev(r[0], r[1], r[2]);
+    case SYS_ARM_MMAP2:                 return rt_sys_mmap2(r[0], r[1], r[2], r[3], r[4], r[5]);
     case SYS_ARM_EXITGROUP:             exit(r[0]);
     case SYS_ARM_SETTIDADDRESS:         return getpid();
     case SYS_ARM_SETTLS:                kuser_set_tls(sys_mm, r[0]); return 0;
