@@ -83,6 +83,12 @@ static int32_t sys_brk(gaddr_t addr) {
     return addr;
 }
 
+// The TCGETS/TCSETS* argument is the kernel's struct termios: four 32-bit
+// flag words, c_line and c_cc[19], with the same layout and flag values on
+// ARM and i386. It is not libc's struct termios, which is larger (NCCS = 32
+// plus speed fields), so sizeof(struct termios) would be wrong here.
+#define SYS_KTERMIOS_SIZE (4 * sizeof(uint32_t) + 1 + 19)
+
 static int32_t sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
     // Only requests whose argument is a pointer of known size are passed
     // through; an unknown request could be a guest pointer the host would
@@ -91,6 +97,10 @@ static int32_t sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
     switch (req) {
     case TIOCGWINSZ:
     case TIOCSWINSZ: size = sizeof(struct winsize); break;
+    case TCGETS:
+    case TCSETS:
+    case TCSETSW:
+    case TCSETSF:    size = SYS_KTERMIOS_SIZE; break;
     default:
         warning("Unsupported ioctl request 0x%x on fd %d", req, fd);
         return -ENOTTY;
