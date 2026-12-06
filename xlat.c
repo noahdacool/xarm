@@ -78,7 +78,12 @@ static int xlat_get_todo(struct xlat *xlat, gmeta_t *gmeta) {
     return 1;
 }
 
-void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
+void xlat_run(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
+    gaddr_t literal = ~(gaddr_t)0;
+    for (size_t i = 0; i < elf->ndata; i++)
+        if (elf->data[i] > gaddr_of(gmeta) && elf->data[i] < literal)
+            literal = elf->data[i];
+
     for (;;) {
         struct intr intr = {0};
 
@@ -92,6 +97,15 @@ void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, 
             }
             x86_next_insn(0, "B (custom) jump to already translated instruction");
             encode_jump_haddr(xlat, haddr);
+            break;
+        }
+
+        if (gaddr_of(gmeta) == literal) {
+            if (hargs->flags & HARGS_DEBUG) {
+                debug_color(COLOR_GREEN);
+                debug("Run ended at literal pool (gaddr=0x%08x haddr=0x%08x)", gaddr_of(gmeta), (uint32_t)(xlat->xbuf + xlat->xbuf_used));
+                debug_color(COLOR_DEFAULT);
+            }
             break;
         }
 
@@ -161,7 +175,7 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
     }
 
     x86_init(mm, cpu, xlat, hargs);
-    rt_init(mm, cpu, xlat, hargs);
+    rt_init(mm, elf, cpu, xlat, hargs);
 
     gmeta_t todo;
     while (xlat_get_todo(xlat, &todo)) {
@@ -182,7 +196,7 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
             }
         }
 
-        xlat_run(mm, cpu, xlat, todo, hargs);
+        xlat_run(mm, elf, cpu, xlat, todo, hargs);
     }
 
     x86_close();

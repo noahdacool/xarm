@@ -42,4 +42,4 @@ void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs 
 int xlat_in_range(struct xlat *xlat, gaddr_t gaddr);
 void xlat_get_amap(struct xlat *xlat, gaddr_t gaddr, byte **haddr);
 void xlat_add_todo(struct xlat *xlat, gmeta_t gmeta);
-void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs);
+void xlat_run(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs);

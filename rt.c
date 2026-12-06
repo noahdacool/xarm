@@ -5,12 +5,14 @@
 #include "x86.h"
 
 struct mm *rt_mm;
+struct elf *rt_elf;
 struct cpu *rt_cpu;
 struct xlat *rt_xlat;
 struct hargs *rt_hargs;
 
-void rt_init(struct mm *mm, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs) {
+void rt_init(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs) {
     rt_mm = mm;
+    rt_elf = elf;
     rt_cpu = cpu;
     rt_xlat = xlat;
     rt_hargs = hargs;
@@ -25,7 +27,7 @@ byte *rt_get_amap(gaddr_t gaddr) {
         haddr = rt_xlat->xbuf + rt_xlat->xbuf_used;
         if (mprotect(rt_xlat->xbuf, rt_xlat->xbuf_sz, PROT_WRITE) != 0) fatal("Failed to set WRITE for x86 buffer (runtime)");
         x86_open();
-        xlat_run(rt_mm, rt_cpu, rt_xlat, gaddr, rt_hargs);
+        xlat_run(rt_mm, rt_elf, rt_cpu, rt_xlat, gaddr, rt_hargs);
         x86_close();
         if (mprotect(rt_xlat->xbuf, rt_xlat->xbuf_sz, PROT_READ | PROT_EXEC) != 0) fatal("Failed to set READ/EXEC for x86 buffer (runtime)");
     }

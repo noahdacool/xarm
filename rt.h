@@ -2,7 +2,7 @@
 #include "decode.h"
 #include "xlat.h"
 
-void rt_init(struct mm *mm, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs);
+void rt_init(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs);
 
 byte *rt_get_amap(gaddr_t gaddr);
 

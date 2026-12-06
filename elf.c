@@ -90,6 +90,7 @@ struct elf *elf_load(struct mm *mm, const struct hargs *hargs) {
 
         size_t nsyms = sh_sym->sh_size / sh_sym->sh_entsize;
         elf->regions = calloc(nsyms, sizeof(*elf->regions));
+        elf->data = calloc(nsyms, sizeof(*elf->data));
         elf->funcs = calloc(nsyms, sizeof(*elf->funcs));
         if (!elf->regions || !elf->funcs) fatal("Out of memory");
         for (size_t j = 0; j < nsyms; j++) {
@@ -98,6 +99,8 @@ struct elf *elf_load(struct mm *mm, const struct hargs *hargs) {
             if (sym->st_name >= sh_str->sh_size) warning("Symbol %zu name not in string table", j);
             if (str[0] == '$' && (str[1] == 'a' || str[1] == 't') && (str[2] == '\0' || str[2] == '.'))
                 elf->regions[elf->nregions++] = to_gmeta(sym->st_value, str[1] == 't');
+            else if (str[0] == '$' && str[1] == 'd' && (str[2] == '\0' || str[2] == '.'))
+                elf->data[elf->ndata++] = sym->st_value;
             else if ((ELF32_ST_TYPE(sym->st_info) == STT_FUNC || ELF32_ST_TYPE(sym->st_info) == STT_GNU_IFUNC) && sym->st_shndx != SHN_UNDEF)
                 elf->funcs[elf->nfuncs++] = sym->st_value;
         }

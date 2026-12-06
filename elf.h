@@ -18,6 +18,8 @@ struct elf {
     size_t ncode;
     gmeta_t *regions;
     size_t nregions;
+    gaddr_t *data;
+    size_t ndata;
     gmeta_t *funcs;
     size_t nfuncs;
 };

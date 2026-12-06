@@ -49,20 +49,20 @@ static const char *rt_g2h_str(gaddr_t gaddr) {
 
 // Linux syscalls return -errno on failure; host libc wrappers return -1 and
 // set errno instead. ARM and i386 share the same errno numbers.
-static int32_t rt_ret(long r) {
+static int32_t sys_ret(long r) {
     return r < 0 ? -errno : (int32_t)r;
 }
 
 static int32_t sys_read(int fd, gaddr_t buf, uint32_t len) {
     void *hbuf = rt_g2h(buf, len);
     if (!hbuf) return -EFAULT;
-    return rt_ret(read(fd, hbuf, len));
+    return sys_ret(read(fd, hbuf, len));
 }
 
 static int32_t sys_write(int fd, gaddr_t buf, uint32_t len) {
     void *hbuf = rt_g2h(buf, len);
     if (!hbuf) return -EFAULT;
-    return rt_ret(write(fd, hbuf, len));
+    return sys_ret(write(fd, hbuf, len));
 }
 
 static gaddr_t page_up(gaddr_t a) { return (a + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1); }
@@ -107,7 +107,13 @@ static int32_t sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
     }
     void *harg = rt_g2h(arg, size);
     if (!harg) return -EFAULT;
-    return rt_ret(ioctl(fd, req, harg));
+    return sys_ret(ioctl(fd, req, harg));
+}
+
+static int32_t sys__llseek(int fd, uint32_t offset_high, uint32_t offset_low, gaddr_t result, int whence) {
+    uint32_t *hresult = rt_g2h(result, sizeof(uint32_t));
+    if (!hresult) return -EFAULT;
+    return sys_ret(syscall(SYS__llseek, fd, offset_high, offset_low, hresult, whence));
 }
 
 static int32_t sys_writev(int fd, gaddr_t iov, int32_t cnt) {
@@ -121,7 +127,7 @@ static int32_t sys_writev(int fd, gaddr_t iov, int32_t cnt) {
         hiov[i].iov_base = rt_g2h(giov[2 * i], hiov[i].iov_len);
         if (!hiov[i].iov_base) return -EFAULT;
     }
-    return rt_ret(writev(fd, hiov, cnt));
+    return sys_ret(writev(fd, hiov, cnt));
 }
 
 // Guest code is never run in place: the translator reads it as data, so
@@ -193,7 +199,7 @@ static int32_t sys_mprotect(gaddr_t addr, uint32_t len, uint32_t prot) {
     len = page_up(len);
     // Below the null guard is unmapped as far as the guest is concerned.
     if (addr < NULL_GUARD || !rt_g2h(addr, len)) return -ENOMEM;
-    return rt_ret(mprotect(sys_mm->base + addr, len, host_prot(prot)));
+    return sys_ret(mprotect(sys_mm->base + addr, len, host_prot(prot)));
 }
 
 // ARM's struct rlimit is two 32-bit unsigned longs, where ~0 is infinity.
@@ -259,7 +265,7 @@ static int32_t sys_readlinkat(int32_t dirfd, gaddr_t path, gaddr_t buf, int32_t 
         memcpy(hbuf, exe, n);
         return n;
     }
-    return rt_ret(readlinkat(dirfd, hpath, hbuf, bufsiz)); // AT_FDCWD is -100 on both
+    return sys_ret(readlinkat(dirfd, hpath, hbuf, bufsiz)); // AT_FDCWD is -100 on both
 }
 
 // ARM EABI struct stat64 (arch/arm/include/uapi/asm/stat.h). EABI aligns
@@ -337,13 +343,13 @@ static int32_t sys_statx(int32_t dirfd, gaddr_t path, uint32_t flags, uint32_t m
     if (!hpath) return -EFAULT;
     void *gbuf = rt_g2h(buf, SYS_STATX_SIZE);
     if (!gbuf) return -EFAULT;
-    return rt_ret(syscall(SYS_statx, dirfd, redirect_self_exe(hpath, flags), flags, mask, gbuf));
+    return sys_ret(syscall(SYS_statx, dirfd, redirect_self_exe(hpath, flags), flags, mask, gbuf));
 }
 
 static int32_t sys_getrandom(gaddr_t buf, uint32_t len, uint32_t flags) {
     void *hbuf = rt_g2h(buf, len);
     if (!hbuf) return -EFAULT;
-    return rt_ret(getrandom(hbuf, len, flags)); // GRND_* flags match
+    return sys_ret(getrandom(hbuf, len, flags)); // GRND_* flags match
 }
 
 // Robust futex lists only matter when a thread dies holding a lock, and xarm
@@ -370,6 +376,7 @@ const char *sys_name(uint32_t syscall_num) {
     case SYS_ARM_BRK:                return "brk";
     case SYS_ARM_IOCTL:              return "ioctl";
     case SYS_ARM_MPROTECT:           return "mprotect";
+    case SYS_ARM__LLSEEK:            return "_llseek";
     case SYS_ARM_WRITEV:             return "writev";
     case SYS_ARM_UGETRLIMIT:         return "ugetrlimit";
     case SYS_ARM_MMAP2:              return "mmap2";
@@ -398,6 +405,7 @@ int sys_handler() {
     case SYS_ARM_BRK:                   return sys_brk(r[0]);
     case SYS_ARM_IOCTL:                 return sys_ioctl(r[0], r[1], r[2]);
     case SYS_ARM_MPROTECT:              return sys_mprotect(r[0], r[1], r[2]);
+    case SYS_ARM__LLSEEK:               return sys__llseek(r[0], r[1], r[2], r[3], r[4]);
     case SYS_ARM_WRITEV:                return sys_writev(r[0], r[1], r[2]);
     case SYS_ARM_UGETRLIMIT:            return sys_ugetrlimit(r[0], r[1]);
     case SYS_ARM_MMAP2:                 return sys_mmap2(r[0], r[1], r[2], r[3], r[4], r[5]);

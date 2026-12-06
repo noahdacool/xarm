@@ -8,6 +8,7 @@
 #define SYS_ARM_BRK                 45
 #define SYS_ARM_IOCTL               54
 #define SYS_ARM_MPROTECT            125
+#define SYS_ARM__LLSEEK             140
 #define SYS_ARM_WRITEV              146
 #define SYS_ARM_UGETRLIMIT          191
 #define SYS_ARM_MMAP2               192
