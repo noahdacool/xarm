@@ -118,7 +118,7 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         break;
     case DATAPROC_MOVT:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
-        x86_emit_mov_m16_r(xlat, (uint16_t *)&cpu->reg[intr->dest_reg] + 2, X86_REG_EAX);
+        x86_emit_mov_m16_r(xlat, (uint16_t *)&cpu->reg[intr->dest_reg] + 1, X86_REG_EAX);
         break;
     case DATAPROC_MVN:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
