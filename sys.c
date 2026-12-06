@@ -1,9 +1,13 @@
+// 64-bit off_t/ino_t in host structs on glibc i386 (musl always has them)
+#define _FILE_OFFSET_BITS 64
 #include <sys/syscall.h>
 #include <sys/ioctl.h>
 #include <sys/uio.h>
 #include <sys/mman.h>
 #include <sys/random.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
+#include <stddef.h>
 #include <string.h>
 #include <stdio.h>
 #include <limits.h>
@@ -49,7 +53,7 @@ static int32_t rt_ret(long r) {
     return r < 0 ? -errno : (int32_t)r;
 }
 
-static uint32_t sys_read(int fd, gaddr_t buf, uint32_t len) {
+static int32_t sys_read(int fd, gaddr_t buf, uint32_t len) {
     void *hbuf = rt_g2h(buf, len);
     if (!hbuf) return -EFAULT;
     return rt_ret(read(fd, hbuf, len));
@@ -248,6 +252,84 @@ static int32_t sys_readlinkat(int32_t dirfd, gaddr_t path, gaddr_t buf, int32_t 
     return rt_ret(readlinkat(dirfd, hpath, hbuf, bufsiz)); // AT_FDCWD is -100 on both
 }
 
+// ARM EABI struct stat64 (arch/arm/include/uapi/asm/stat.h). EABI aligns
+// 64-bit fields to 8 bytes, but i386 only aligns them to 4, so the padding is
+// spelled out and the struct is packed to get the ARM layout on the host.
+struct arm_stat64 {
+    uint64_t st_dev;            //  0
+    uint8_t  __pad0[4];         //  8
+    uint32_t __st_ino;          // 12 (low 32 bits of st_ino)
+    uint32_t st_mode;           // 16
+    uint32_t st_nlink;          // 20
+    uint32_t st_uid;            // 24
+    uint32_t st_gid;            // 28
+    uint64_t st_rdev;           // 32
+    uint8_t  __pad3[8];         // 40 (4 in the header, plus 4 of EABI alignment)
+    int64_t  st_size;           // 48
+    uint32_t st_blksize;        // 56
+    uint8_t  __pad4[4];         // 60 (EABI alignment)
+    uint64_t st_blocks;         // 64
+    uint32_t st_atime_;         // 72
+    uint32_t st_atime_nsec;     // 76
+    uint32_t st_mtime_;         // 80
+    uint32_t st_mtime_nsec;     // 84
+    uint32_t st_ctime_;         // 88
+    uint32_t st_ctime_nsec;     // 92
+    uint64_t st_ino;            // 96
+} __attribute__((packed));
+_Static_assert(offsetof(struct arm_stat64, st_size) == 48, "arm_stat64 layout");
+_Static_assert(offsetof(struct arm_stat64, st_blocks) == 64, "arm_stat64 layout");
+_Static_assert(sizeof(struct arm_stat64) == 104, "arm_stat64 layout");
+
+// /proc/self/exe on the host is xarm; point the guest at its own binary.
+// Only when following symlinks, since without that the link itself is meant.
+static const char *redirect_self_exe(const char *path, uint32_t flags) {
+    return (!(flags & AT_SYMLINK_NOFOLLOW) && is_proc_self_exe(path)) ? sys_hargs->path : path;
+}
+
+// Linux fills in every field from the host stat, so the conversion is
+// field by field. dev_t values use the same encoding on both kernels.
+// Timestamps are 32-bit on ARM and wrap in 2038, as in the kernel.
+static int32_t sys_fstatat64(int32_t dirfd, gaddr_t path, gaddr_t buf, uint32_t flags) {
+    const char *hpath = rt_g2h_str(path);
+    if (!hpath) return -EFAULT;
+    void *gbuf = rt_g2h(buf, sizeof(struct arm_stat64));
+    if (!gbuf) return -EFAULT;
+    struct stat st;
+    if (fstatat(dirfd, redirect_self_exe(hpath, flags), &st, flags) < 0) return -errno; // AT_* flags match
+    struct arm_stat64 out = {
+        .st_dev = st.st_dev,
+        .__st_ino = (uint32_t)st.st_ino,
+        .st_mode = st.st_mode,
+        .st_nlink = st.st_nlink,
+        .st_uid = st.st_uid,
+        .st_gid = st.st_gid,
+        .st_rdev = st.st_rdev,
+        .st_size = st.st_size,
+        .st_blksize = st.st_blksize,
+        .st_blocks = st.st_blocks,
+        .st_atime_ = (uint32_t)st.st_atim.tv_sec, .st_atime_nsec = st.st_atim.tv_nsec,
+        .st_mtime_ = (uint32_t)st.st_mtim.tv_sec, .st_mtime_nsec = st.st_mtim.tv_nsec,
+        .st_ctime_ = (uint32_t)st.st_ctim.tv_sec, .st_ctime_nsec = st.st_ctim.tv_nsec,
+        .st_ino = st.st_ino,
+    };
+    memcpy(gbuf, &out, sizeof(out));
+    return 0;
+}
+
+// struct statx is the same on every architecture: fixed-width fields with
+// explicit padding, 256 bytes. So the host kernel can write the guest buffer
+// directly. Called through syscall() because older libcs lack a wrapper. If
+// the host kernel predates statx (4.11), -ENOSYS sends libc to fstatat64.
+#define SYS_STATX_SIZE 256
+static int32_t sys_statx(int32_t dirfd, gaddr_t path, uint32_t flags, uint32_t mask, gaddr_t buf) {
+    const char *hpath = rt_g2h_str(path);
+    if (!hpath) return -EFAULT;
+    void *gbuf = rt_g2h(buf, SYS_STATX_SIZE);
+    if (!gbuf) return -EFAULT;
+    return rt_ret(syscall(SYS_statx, dirfd, redirect_self_exe(hpath, flags), flags, mask, gbuf));
+}
+
 static int32_t sys_getrandom(gaddr_t buf, uint32_t len, uint32_t flags) {
     void *hbuf = rt_g2h(buf, len);
     if (!hbuf) return -EFAULT;
@@ -284,9 +366,11 @@ const char *sys_name(uint32_t syscall_num) {
     case SYS_ARM_EXITGROUP:          return "exit_group";
     case SYS_ARM_SETTIDADDRESS:      return "set_tid_address";
     case SYS_ARM_CLOCKGETTIME:       return "clock_gettime";
+    case SYS_ARM_FSTATAT64:          return "fstatat64";
     case SYS_ARM_READLINKAT:         return "readlinkat";
     case SYS_ARM_SETROBUSTLIST:      return "set_robust_list";
     case SYS_ARM_GETRANDOM:          return "getrandom";
+    case SYS_ARM_STATX:              return "statx";
     case SYS_ARM_RSEQ:               return "rseq";
     case SYS_ARM_CLOCKGETTIME64:     return "clock_gettime64";
     case SYS_ARM_SETTLS:             return "set_tls";
@@ -310,9 +394,11 @@ int sys_handler() {
     case SYS_ARM_EXITGROUP:             exit(r[0]);
     case SYS_ARM_SETTIDADDRESS:         return getpid();
     case SYS_ARM_CLOCKGETTIME:          return sys_clock_gettime(r[0], r[1]);
+    case SYS_ARM_FSTATAT64:             return sys_fstatat64(r[0], r[1], r[2], r[3]);
     case SYS_ARM_READLINKAT:            return sys_readlinkat(r[0], r[1], r[2], r[3]);
     case SYS_ARM_SETROBUSTLIST:         return sys_set_robust_list(r[0], r[1]);
     case SYS_ARM_GETRANDOM:             return sys_getrandom(r[0], r[1], r[2]);
+    case SYS_ARM_STATX:                 return sys_statx(r[0], r[1], r[2], r[3], r[4]);
     case SYS_ARM_RSEQ:                  return sys_rseq();
     case SYS_ARM_CLOCKGETTIME64:        return sys_clock_gettime64(r[0], r[1]);
     case SYS_ARM_SETTLS:                kuser_set_tls(sys_mm, r[0]); return 0;
