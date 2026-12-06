@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include "rt.h"
 #include "util.h"
+#include "kuser.h"
 
 struct mm *rt_mm;
 struct cpu *rt_cpu;
@@ -124,6 +125,7 @@ int32_t rt_syscall() {
     case SYS_ARM_IOCTL:             return ioctl(rt_cpu->reg[0], rt_cpu->reg[1], rt_cpu->reg[2]); break;
     case SYS_ARM_WRITEV:            return writev(rt_cpu->reg[0], (const struct iovec *)rt_cpu->reg[1], rt_cpu->reg[2]); break;
     case SYS_ARM_EXITGROUP:         return syscall(SYS_exit_group, rt_cpu->reg[0]); break;
+    case SYS_ARM_SETTLS:            kuser_set_tls(rt_mm, rt_cpu->reg[0]); return 0;
     default:                               warning("Skipping ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]); break;
     }
     return -1;
