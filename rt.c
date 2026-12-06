@@ -3,6 +3,7 @@
 #include <sys/ioctl.h>
 #include <sys/uio.h>
 #include <unistd.h>
+#include <errno.h>
 #include "rt.h"
 #include "util.h"
 #include "kuser.h"
@@ -121,12 +122,34 @@ const char *rt_syscall_name(uint32_t syscall_num) {
 int32_t rt_syscall() {
     if (rt_hargs->flags & HARGS_DEBUG) debug("rt_syscall ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]);
     switch (rt_cpu->reg[7]) {
-    case SYS_ARM_EXIT:                     exit(rt_cpu->reg[0]); break;
-    case SYS_ARM_IOCTL:             return ioctl(rt_cpu->reg[0], rt_cpu->reg[1], rt_cpu->reg[2]); break;
-    case SYS_ARM_WRITEV:            return writev(rt_cpu->reg[0], (const struct iovec *)rt_cpu->reg[1], rt_cpu->reg[2]); break;
-    case SYS_ARM_EXITGROUP:         return syscall(SYS_exit_group, rt_cpu->reg[0]); break;
-    case SYS_ARM_SETTLS:            kuser_set_tls(rt_mm, rt_cpu->reg[0]); return 0;
-    default:                               warning("Skipping ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]); break;
+    case SYS_ARM_EXIT:
+        exit(rt_cpu->reg[0]);
+        break;
+    case SYS_ARM_IOCTL:
+        return ioctl(rt_cpu->reg[0], rt_cpu->reg[1], rt_mm->base + rt_cpu->reg[2]);
+        break;
+    case SYS_ARM_WRITEV: {
+        const uint32_t *giov = (const uint32_t *)(rt_mm->base + rt_cpu->reg[1]);
+        int cnt = rt_cpu->reg[2];
+        if (cnt < 0) return -EINVAL;
+        struct iovec hiov[cnt];
+        for (int i = 0; i < cnt; i++) {
+            hiov[i].iov_base = rt_mm->base + giov[2 * i];
+            hiov[i].iov_len  = giov[2 * i + 1];
+        }
+        return writev(rt_cpu->reg[0], hiov, cnt);
+        break;
+    }
+    case SYS_ARM_EXITGROUP:
+        return syscall(SYS_exit_group, rt_cpu->reg[0]);
+        break;
+    case SYS_ARM_SETTLS:
+        kuser_set_tls(rt_mm, rt_cpu->reg[0]);
+        return 0;
+        break;
+    default:
+        warning("Skipping ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]);
+        break;
     }
     return -1;
 }
