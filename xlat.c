@@ -28,14 +28,12 @@ static struct xlat *xlat_init(struct elf *elf, struct hargs *hargs __attribute__
 
     xlat->xbuf_sz = code_bytes * XBUF_FACTOR;
     if (xlat->xbuf_sz < XBUF_MIN) xlat->xbuf_sz = XBUF_MIN;
-    xlat->xbuf = mmap(NULL, xlat->xbuf_sz, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    xlat->xbuf = mmap(NULL, xlat->xbuf_sz, PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (xlat->xbuf == MAP_FAILED) fatal("Failed to allocate translation buffer (%zu bytes)", xlat->xbuf_sz);
 
     xlat->todo_cap = 1024;
-    xlat->fixup_cap = 4096;
     xlat->todo = malloc(xlat->todo_cap * sizeof(*xlat->todo));
-    xlat->fixup = malloc(xlat->fixup_cap * sizeof(*xlat->fixup));
-    if (!xlat->todo || !xlat->fixup) fatal("Out of memory");
+    if (!xlat->todo) fatal("Out of memory");
 
     return xlat;
 }
@@ -78,17 +76,6 @@ static int xlat_get_todo(struct xlat *xlat, gmeta_t *gmeta) {
     if (xlat->ntodo == 0) return 0;
     *gmeta = xlat->todo[--xlat->ntodo];
     return 1;
-}
-
-void xlat_add_fixup(struct xlat *xlat, haddr_t *fixup_site, gaddr_t target_gaddr) {
-    if (xlat->nfixup == xlat->fixup_cap) {
-        xlat->fixup_cap *= 2;
-        xlat->fixup = realloc(xlat->fixup, xlat->fixup_cap * sizeof(*xlat->fixup));
-        if (!xlat->fixup) fatal("Out of memory");
-    }
-    xlat->fixup[xlat->nfixup].fixup_site = fixup_site;
-    xlat->fixup[xlat->nfixup].target_gaddr = target_gaddr;
-    xlat->nfixup++;
 }
 
 void xlat_run(struct mm *mm, struct cpu *cpu, struct xlat *xlat, gmeta_t gmeta, struct hargs *hargs) {
