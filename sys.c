@@ -67,6 +67,13 @@ static int32_t sys_write(int fd, gaddr_t buf, uint32_t len) {
 
 static gaddr_t page_up(gaddr_t a) { return (a + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1); }
 
+// Replace guest pages with fresh anonymous host pages. The old contents (and
+// any file mapping) are dropped and the new pages read as zero.
+static int32_t remap_anon(gaddr_t gaddr, uint32_t len, int hprot) {
+    void *res = mmap(sys_mm->base + gaddr, len, hprot, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+    return res == MAP_FAILED ? -errno : 0;
+}
+
 // The heap grows up from brk_start; mmap regions grow down from mmap_next.
 // Like Linux, brk never fails with -errno: it returns the new break on
 // success and the unchanged break otherwise (brk(0) is how libc queries it).
@@ -74,11 +81,14 @@ static int32_t sys_brk(gaddr_t addr) {
     gaddr_t old_brk = sys_mm->brk_cur;
     if (addr < sys_mm->brk_start) return old_brk;
     if (addr > sys_mm->mmap_next || page_up(addr) > sys_mm->mmap_next) return old_brk;
-    // Linux unmaps whole pages on shrink, so they read back as zero if the
-    // heap grows over them again. Guest memory is one host buffer, so clear
-    // them by hand. Bytes past the break in the last partial page are kept.
-    if (page_up(addr) < page_up(old_brk))
-        memset(sys_mm->base + page_up(addr), 0, page_up(old_brk) - page_up(addr));
+    gaddr_t old_end = page_up(old_brk), new_end = page_up(addr);
+    // Growing maps fresh zeroed pages, since the range may have been
+    // munmapped or released by an earlier shrink. Bytes past the break in
+    // the last partial page are kept, as on Linux.
+    if (new_end > old_end && remap_anon(old_end, new_end - old_end, PROT_READ | PROT_WRITE) < 0) return old_brk;
+    // Shrinking releases whole pages: the host gets the memory back and the
+    // guest faults if it touches them, like an unmapped page on Linux.
+    if (new_end < old_end) remap_anon(new_end, old_end - new_end, PROT_NONE);
     sys_mm->brk_cur = addr;
     return addr;
 }
@@ -190,6 +200,25 @@ static int32_t sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t fla
         sys_mm->mmap_next = gaddr < heap_end ? heap_end : gaddr;
     return (int32_t)gaddr;
 }
+
+// There is no list of mappings, so munmap works on raw pages: the range
+// becomes inaccessible (PROT_NONE) and its memory goes back to the host.
+// Unmapping a range that was never mapped succeeds, as on Linux.
+static int32_t sys_munmap(gaddr_t addr, uint32_t len) {
+    if (addr % PAGE_SIZE || len == 0 || len > sys_mm->size) return -EINVAL;
+    len = page_up(len);
+    if (!rt_g2h(addr, len)) return -EINVAL;
+    int32_t err = remap_anon(addr, len, PROT_NONE);
+    if (err) return err;
+    // mmap2 hands out addresses top-down from mmap_next, so freeing the
+    // lowest mapping lets that space be reused. Holes higher up are not
+    // tracked and stay unused.
+    gaddr_t end = addr + len;
+    if (end > sys_mm->stack_limit) end = sys_mm->stack_limit;
+    if (addr <= sys_mm->mmap_next && end > sys_mm->mmap_next) sys_mm->mmap_next = end;
+    return 0;
+}
+
 
 static int32_t sys_mprotect(gaddr_t addr, uint32_t len, uint32_t prot) {
     if (addr % PAGE_SIZE) return -EINVAL;
@@ -382,6 +411,7 @@ const char *sys_name(uint32_t syscall_num) {
     case SYS_ARM_CLOSE:              return "close";
     case SYS_ARM_BRK:                return "brk";
     case SYS_ARM_IOCTL:              return "ioctl";
+    case SYS_ARM_MUNMAP:             return "munmap";
     case SYS_ARM_MPROTECT:           return "mprotect";
     case SYS_ARM__LLSEEK:            return "_llseek";
     case SYS_ARM_WRITEV:             return "writev";
@@ -413,6 +443,7 @@ int sys_handler() {
     case SYS_ARM_CLOSE:                 return sys_ret(close(r[0]));
     case SYS_ARM_BRK:                   return sys_brk(r[0]);
     case SYS_ARM_IOCTL:                 return sys_ioctl(r[0], r[1], r[2]);
+    case SYS_ARM_MUNMAP:                return sys_munmap(r[0], r[1]);
     case SYS_ARM_MPROTECT:              return sys_mprotect(r[0], r[1], r[2]);
     case SYS_ARM__LLSEEK:               return sys__llseek(r[0], r[1], r[2], r[3], r[4]);
     case SYS_ARM_WRITEV:                return sys_writev(r[0], r[1], r[2]);
