@@ -185,6 +185,8 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
         xlat_run(mm, cpu, xlat, todo, hargs);
     }
 
+    x86_close();
+
     if (hargs->flags & HARGS_DEBUG) {
         debug("Translation complete:");
         debug("  Instructions translated: %zu", xlat->debug.ninsn_translated);
@@ -197,8 +199,6 @@ static void xlat_all(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xla
         debug("  Instructions total: %zu", xlat->debug.ninsn_total);
         debug("  Instructions skipped: %zu", xlat->debug.ninsn_skipped);
     }
-
-    x86_fini();
 }
 
 __attribute__((noreturn))

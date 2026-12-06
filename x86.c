@@ -126,8 +126,13 @@ void x86_init(struct mm *mm, struct cpu *cpu, struct xlat *xlat, struct hargs *h
     x86_cpu = cpu;
     x86_xlat = xlat;
     x86_hargs = hargs;
-    if (hargs->asm_path) asm_out = fopen(hargs->asm_path, "w");
-    if (hargs->asm_path && !asm_out) warning("Cannot open assembly output file '%s'; continuing without it", hargs->asm_path);
+    if (x86_hargs->asm_path) asm_out = fopen(x86_hargs->asm_path, "w");
+    if (x86_hargs->asm_path && !asm_out) warning("Cannot open assembly output file '%s'; continuing without it", x86_hargs->asm_path);
+}
+
+void x86_open(void) {
+    if (x86_hargs->asm_path) asm_out = fopen(x86_hargs->asm_path, "a");
+    if (x86_hargs->asm_path && !asm_out) warning("Cannot open assembly output file '%s'; continuing without it", x86_hargs->asm_path);
 }
 
 void x86_next_insn(gaddr_t gaddr, const char *name) {
@@ -135,7 +140,7 @@ void x86_next_insn(gaddr_t gaddr, const char *name) {
     fprintf(asm_out, "\nARM : 0x%08x : %s\n", gaddr, name);
 }
 
-void x86_fini(void) {
+void x86_close(void) {
     if (!asm_out) return;
     fclose(asm_out);
     asm_out = NULL;

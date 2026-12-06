@@ -33,8 +33,9 @@ enum x86_cc {
 };
 
 void x86_init(struct mm *mm, struct cpu *cpu, struct xlat *xlat, struct hargs *hargs);
+void x86_open();
 void x86_next_insn(gaddr_t gaddr, const char *name);
-void x86_fini(void);
+void x86_close(void);
 
 void x86_emit_and_r_imm8(struct xlat *xlat, enum x86_reg r, uint8_t imm8);
 void x86_emit_and_r_imm32(struct xlat *xlat, enum x86_reg r, uint32_t imm32);
