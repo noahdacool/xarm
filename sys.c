@@ -379,6 +379,7 @@ const char *sys_name(uint32_t syscall_num) {
     case SYS_ARM_EXIT:               return "exit";
     case SYS_ARM_READ:               return "read";
     case SYS_ARM_WRITE:              return "write";
+    case SYS_ARM_CLOSE:              return "close";
     case SYS_ARM_BRK:                return "brk";
     case SYS_ARM_IOCTL:              return "ioctl";
     case SYS_ARM_MPROTECT:           return "mprotect";
@@ -409,6 +410,7 @@ int sys_handler() {
     case SYS_ARM_EXIT:                  exit(r[0]);
     case SYS_ARM_READ:                  return sys_read(r[0], r[1], r[2]);
     case SYS_ARM_WRITE:                 return sys_write(r[0], r[1], r[2]);
+    case SYS_ARM_CLOSE:                 return sys_ret(close(r[0]));
     case SYS_ARM_BRK:                   return sys_brk(r[0]);
     case SYS_ARM_IOCTL:                 return sys_ioctl(r[0], r[1], r[2]);
     case SYS_ARM_MPROTECT:              return sys_mprotect(r[0], r[1], r[2]);

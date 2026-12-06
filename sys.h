@@ -5,6 +5,7 @@
 #define SYS_ARM_EXIT                1
 #define SYS_ARM_READ                3
 #define SYS_ARM_WRITE               4
+#define SYS_ARM_CLOSE               6
 #define SYS_ARM_BRK                 45
 #define SYS_ARM_IOCTL               54
 #define SYS_ARM_MPROTECT            125
