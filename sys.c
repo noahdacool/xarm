@@ -1,6 +1,8 @@
 #include <sys/syscall.h>
 #include <sys/ioctl.h>
 #include <sys/uio.h>
+#include <sys/mman.h>
+#include <string.h>
 #include <unistd.h>
 #include <errno.h>
 #include "sys.h"
@@ -53,11 +55,22 @@ static int32_t rt_sys_write(int fd, gaddr_t buf, uint32_t len) {
     return rt_ret(write(fd, hbuf, len));
 }
 
+static gaddr_t page_up(gaddr_t a) { return (a + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1); }
+
+// The heap grows up from brk_start; mmap regions grow down from mmap_next.
+// Like Linux, brk never fails with -errno: it returns the new break on
+// success and the unchanged break otherwise (brk(0) is how libc queries it).
 static int32_t rt_sys_brk(gaddr_t addr) {
-    gaddr_t new_brk = addr;
-    if (new_brk >= sys_mm->stack_limit) return -ENOMEM;
-    sys_mm->brk_cur = new_brk;
-    return (int32_t)new_brk;
+    gaddr_t old_brk = sys_mm->brk_cur;
+    if (addr < sys_mm->brk_start) return old_brk;
+    if (addr > sys_mm->mmap_next || page_up(addr) > sys_mm->mmap_next) return old_brk;
+    // Linux unmaps whole pages on shrink, so they read back as zero if the
+    // heap grows over them again. Guest memory is one host buffer, so clear
+    // them by hand. Bytes past the break in the last partial page are kept.
+    if (page_up(addr) < page_up(old_brk))
+        memset(sys_mm->base + page_up(addr), 0, page_up(old_brk) - page_up(addr));
+    sys_mm->brk_cur = addr;
+    return addr;
 }
 
 static int32_t rt_sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
@@ -91,9 +104,59 @@ static int32_t rt_sys_writev(int fd, gaddr_t iov, int32_t cnt) {
     return rt_ret(writev(fd, hiov, cnt));
 }
 
-static void *rt_sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t flags, int32_t fd, uint32_t pgoff) {
-    warning("Unimplemented ARM syscall 'mmap2'");
-    return NULL;
+// Flags with the same values on ARM and i386 (asm-generic/mman-common.h)
+// that are safe to pass to the host. MAP_FIXED is always added by us.
+#define SYS_MAP_PASSTHRU (MAP_SHARED | MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_POPULATE)
+#define SYS_MAP_TYPE     0x03 // MAP_SHARED | MAP_PRIVATE (3 = MAP_SHARED_VALIDATE)
+#define SYS_MAP_FIXED_NOREPLACE 0x100000
+
+// Guest memory is one host buffer, and base is page aligned, so every guest
+// page is also a host page. A guest mapping is placed by mapping the host
+// pages at base + gaddr with MAP_FIXED, which replaces whatever was there.
+// That gives file mappings and fresh zeroed anonymous pages for free.
+static int32_t rt_sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t flags, int32_t fd, uint32_t pgoff) {
+    uint32_t type = flags & SYS_MAP_TYPE;
+    if (len == 0 || (type != MAP_SHARED && type != MAP_PRIVATE)) return -EINVAL;
+    if (len > sys_mm->stack_limit) return -ENOMEM;
+    len = page_up(len);
+    if (!(flags & MAP_ANONYMOUS) && sizeof(off_t) < 8 && pgoff >= (1u << 19)) return -EOVERFLOW;
+
+    gaddr_t gaddr;
+    if (flags & (MAP_FIXED | SYS_MAP_FIXED_NOREPLACE)) {
+        if (addr % PAGE_SIZE) return -EINVAL;
+        if (addr < NULL_GUARD) return -EPERM; // like Linux mmap_min_addr
+        if (!rt_g2h(addr, len)) return -ENOMEM;
+        if ((flags & SYS_MAP_FIXED_NOREPLACE) && !(flags & MAP_FIXED)) {
+            // Without a VMA list, treat anything outside the free gap as taken
+            if (addr < page_up(sys_mm->brk_cur) || addr + len > sys_mm->mmap_next) return -EEXIST;
+        }
+        gaddr = addr;
+    } else {
+        // Hints are ignored; take the next free range below previous mappings.
+        if (sys_mm->mmap_next - page_up(sys_mm->brk_cur) < len) return -ENOMEM;
+        gaddr = sys_mm->mmap_next - len;
+    }
+
+    // The translator reads guest code as data, so PROT_EXEC needs PROT_READ.
+    int hprot = prot & (PROT_READ | PROT_WRITE);
+    if (prot & PROT_EXEC) hprot |= PROT_READ;
+    int hflags = (flags & SYS_MAP_PASSTHRU) | MAP_FIXED;
+    byte *haddr = sys_mm->base + gaddr;
+    void *res = mmap(haddr, len, hprot, hflags, (flags & MAP_ANONYMOUS) ? -1 : fd, (off_t)pgoff * PAGE_SIZE);
+    if (res == MAP_FAILED) {
+        int err = errno;
+        // A failed MAP_FIXED may already have unmapped the range; never leave
+        // a hole in guest memory that the host would fault on.
+        if (mmap(haddr, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED)
+            fatal("Failed to restore guest memory at 0x%08x", gaddr);
+        return -err;
+    }
+
+    // Keep the heap from growing into a mapping placed inside the free gap.
+    gaddr_t heap_end = page_up(sys_mm->brk_cur);
+    if (gaddr < sys_mm->mmap_next && gaddr + len > heap_end)
+        sys_mm->mmap_next = gaddr < heap_end ? heap_end : gaddr;
+    return (int32_t)gaddr;
 }
 
 int sys_handler() {
