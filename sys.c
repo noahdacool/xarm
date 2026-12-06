@@ -417,6 +417,10 @@ const char *sys_name(uint32_t syscall_num) {
     case SYS_ARM_WRITEV:             return "writev";
     case SYS_ARM_UGETRLIMIT:         return "ugetrlimit";
     case SYS_ARM_MMAP2:              return "mmap2";
+    case SYS_ARM_GETUID32:           return "getuid32";
+    case SYS_ARM_GETGID32:           return "getgid32";
+    case SYS_ARM_GETEUID32:          return "geteuid32";
+    case SYS_ARM_GETEGID32:          return "getegid32";
     case SYS_ARM_EXITGROUP:          return "exit_group";
     case SYS_ARM_SETTIDADDRESS:      return "set_tid_address";
     case SYS_ARM_CLOCKGETTIME:       return "clock_gettime";
@@ -449,6 +453,10 @@ int sys_handler() {
     case SYS_ARM_WRITEV:                return sys_writev(r[0], r[1], r[2]);
     case SYS_ARM_UGETRLIMIT:            return sys_ugetrlimit(r[0], r[1]);
     case SYS_ARM_MMAP2:                 return sys_mmap2(r[0], r[1], r[2], r[3], r[4], r[5]);
+    case SYS_ARM_GETUID32:              return getuid();  // the *32 variants take full 32-bit ids;
+    case SYS_ARM_GETGID32:              return getgid();  // these calls cannot fail
+    case SYS_ARM_GETEUID32:             return geteuid();
+    case SYS_ARM_GETEGID32:             return getegid();
     case SYS_ARM_EXITGROUP:             exit(r[0]);
     case SYS_ARM_SETTIDADDRESS:         return getpid();
     case SYS_ARM_CLOCKGETTIME:          return sys_clock_gettime(r[0], r[1]);

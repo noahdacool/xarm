@@ -14,6 +14,10 @@
 #define SYS_ARM_WRITEV              146
 #define SYS_ARM_UGETRLIMIT          191
 #define SYS_ARM_MMAP2               192
+#define SYS_ARM_GETUID32            199
+#define SYS_ARM_GETGID32            200
+#define SYS_ARM_GETEUID32           201
+#define SYS_ARM_GETEGID32           202
 #define SYS_ARM_EXITGROUP           248
 #define SYS_ARM_SETTIDADDRESS       256
 #define SYS_ARM_CLOCKGETTIME        263
