@@ -119,39 +119,77 @@ const char *rt_syscall_name(uint32_t syscall_num) {
     }
 }
 
-int32_t rt_syscall() {
-    if (rt_hargs->flags & HARGS_DEBUG) debug("rt_syscall ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]);
-    switch (rt_cpu->reg[7]) {
-    case SYS_ARM_EXIT:
-        exit(rt_cpu->reg[0]);
-        break;
-    case SYS_ARM_IOCTL:
-        return ioctl(rt_cpu->reg[0], rt_cpu->reg[1], rt_mm->base + rt_cpu->reg[2]);
-        break;
-    case SYS_ARM_WRITEV: {
-        const uint32_t *giov = (const uint32_t *)(rt_mm->base + rt_cpu->reg[1]);
-        int cnt = rt_cpu->reg[2];
-        if (cnt < 0) return -EINVAL;
-        struct iovec hiov[cnt];
-        for (int i = 0; i < cnt; i++) {
-            hiov[i].iov_base = rt_mm->base + giov[2 * i];
-            hiov[i].iov_len  = giov[2 * i + 1];
-        }
-        return writev(rt_cpu->reg[0], hiov, cnt);
-        break;
-    }
-    case SYS_ARM_EXITGROUP:
-        return syscall(SYS_exit_group, rt_cpu->reg[0]);
-        break;
-    case SYS_ARM_SETTLS:
-        kuser_set_tls(rt_mm, rt_cpu->reg[0]);
-        return 0;
-        break;
+// Translate a guest buffer passed to a syscall. Returns NULL if any part of
+// [gaddr, gaddr + len) lies outside guest memory, so the caller can fail with
+// -EFAULT instead of letting the host kernel touch emulator memory.
+static void *rt_g2h(gaddr_t gaddr, uint32_t len) {
+    gaddr_t limit = rt_mm->size - KUSER_SIZE;
+    if (gaddr > limit || len > limit - gaddr) return NULL;
+    return rt_mm->base + gaddr;
+}
+
+// Linux syscalls return -errno on failure; host libc wrappers return -1 and
+// set errno instead. ARM and i386 share the same errno numbers.
+static int32_t rt_ret(long r) {
+    return r < 0 ? -errno : (int32_t)r;
+}
+
+static int32_t rt_sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
+    // Only requests whose argument is a pointer of known size are passed
+    // through; an unknown request could be a guest pointer the host would
+    // write through without translation.
+    uint32_t size;
+    switch (req) {
+    case TIOCGWINSZ:
+    case TIOCSWINSZ: size = sizeof(struct winsize); break;
     default:
-        warning("Skipping ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]);
-        break;
+        warning("Unsupported ioctl request 0x%x on fd %d", req, fd);
+        return -ENOTTY;
     }
-    return -1;
+    void *harg = rt_g2h(arg, size);
+    if (!harg) return -EFAULT;
+    return rt_ret(ioctl(fd, req, harg));
+}
+
+#define RT_UIO_MAXIOV 1024 // Linux UIO_MAXIOV
+
+static int32_t rt_sys_writev(int fd, gaddr_t iov, int32_t cnt) {
+    if (cnt < 0 || cnt > RT_UIO_MAXIOV) return -EINVAL;
+    if (cnt == 0) return 0;
+    const uint32_t *giov = rt_g2h(iov, cnt * 2 * sizeof(uint32_t)); // {base, len} pairs
+    if (!giov) return -EFAULT;
+    struct iovec hiov[cnt];
+    for (int i = 0; i < cnt; i++) {
+        hiov[i].iov_len  = giov[2 * i + 1];
+        hiov[i].iov_base = rt_g2h(giov[2 * i], hiov[i].iov_len);
+        if (!hiov[i].iov_base) return -EFAULT;
+    }
+    return rt_ret(writev(fd, hiov, cnt));
+}
+
+int32_t rt_syscall() {
+    uint32_t *r = rt_cpu->reg;
+    if (rt_hargs->flags & HARGS_DEBUG) debug("rt_syscall ARM syscall '%s' (num=%d)", rt_syscall_name(r[7]), r[7]);
+    switch (r[7]) {
+    case SYS_ARM_EXIT:
+        exit(r[0]);
+    case SYS_ARM_IOCTL:
+        return rt_sys_ioctl(r[0], r[1], r[2]);
+    case SYS_ARM_WRITEV:
+        return rt_sys_writev(r[0], r[1], r[2]);
+    case SYS_ARM_EXITGROUP:
+        exit(r[0]);
+    case SYS_ARM_SETTIDADDRESS:
+        // Single-threaded: nothing ever clears the tid address, so just
+        // report the thread id.
+        return getpid();
+    case SYS_ARM_SETTLS:
+        kuser_set_tls(rt_mm, r[0]);
+        return 0;
+    default:
+        warning("Unimplemented ARM syscall '%s' (num=%d)", rt_syscall_name(r[7]), r[7]);
+        return -ENOSYS;
+    }
 }
 
 void rt_undefined(uint32_t imm32) {
