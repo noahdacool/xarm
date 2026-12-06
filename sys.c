@@ -121,7 +121,7 @@ static int32_t sys_ioctl(int fd, uint32_t req, gaddr_t arg) {
 }
 
 static int32_t sys__llseek(int fd, uint32_t offset_high, uint32_t offset_low, gaddr_t result, int whence) {
-    uint32_t *hresult = rt_g2h(result, sizeof(uint32_t));
+    void *hresult = rt_g2h(result, sizeof(uint64_t)); // the kernel writes a 64-bit loff_t
     if (!hresult) return -EFAULT;
     return sys_ret(syscall(SYS__llseek, fd, offset_high, offset_low, hresult, whence));
 }
@@ -328,14 +328,41 @@ _Static_assert(sizeof(struct arm_stat64) == 104, "arm_stat64 layout");
 
 // /proc/self/exe on the host is xarm; point the guest at its own binary.
 // Only when following symlinks, since without that the link itself is meant.
-static const char *redirect_self_exe(const char *path, uint32_t flags) {
-    return (!(flags & AT_SYMLINK_NOFOLLOW) && is_proc_self_exe(path)) ? sys_hargs->path : path;
+// Callers say whether the call follows symlinks, because the flag differs:
+// AT_SYMLINK_NOFOLLOW (0x100) for *at calls, O_NOFOLLOW for open. 0x100 as an
+// open flag is O_NOCTTY.
+static const char *redirect_self_exe(const char *path, int nofollow) {
+    return (!nofollow && is_proc_self_exe(path)) ? sys_hargs->path : path;
 }
 
-static int sys_openat(int32_t dirfd, gaddr_t path, uint32_t flags, uint32_t mode) {
+// Open flags where ARM (arch/arm/include/uapi/asm/fcntl.h) differs from i386
+// (asm-generic/fcntl.h). Every other O_* bit has the same value on both.
+// Spelled out because host headers may hide or redefine some of these
+// (glibc only defines O_DIRECT with _GNU_SOURCE, for example).
+#define ARM_O_DIRECTORY 0040000
+#define ARM_O_NOFOLLOW  0100000
+#define ARM_O_DIRECT    0200000
+#define ARM_O_LARGEFILE 0400000
+#define X86_O_DIRECT    0040000
+#define X86_O_LARGEFILE 0100000
+#define X86_O_DIRECTORY 0200000
+#define X86_O_NOFOLLOW  0400000
+#define ARM_O_DIFFERENT (ARM_O_DIRECTORY | ARM_O_NOFOLLOW | ARM_O_DIRECT | ARM_O_LARGEFILE)
+
+static uint32_t host_open_flags(uint32_t flags) {
+    uint32_t h = flags & ~ARM_O_DIFFERENT;
+    if (flags & ARM_O_DIRECTORY) h |= X86_O_DIRECTORY; // also covers O_TMPFILE, which includes it
+    if (flags & ARM_O_NOFOLLOW)  h |= X86_O_NOFOLLOW;
+    if (flags & ARM_O_DIRECT)    h |= X86_O_DIRECT;
+    if (flags & ARM_O_LARGEFILE) h |= X86_O_LARGEFILE;
+    return h;
+}
+
+static int32_t sys_openat(int32_t dirfd, gaddr_t path, uint32_t flags, uint32_t mode) {
     const char *hpath = rt_g2h_str(path);
     if (!hpath) return -EFAULT;
-    return sys_ret(openat(dirfd, redirect_self_exe(hpath, flags), flags, mode));
+    const char *target = redirect_self_exe(hpath, flags & ARM_O_NOFOLLOW);
+    return sys_ret(openat(dirfd, target, host_open_flags(flags), mode));
 }
 
 // Linux fills in every field from the host stat, so the conversion is
@@ -347,7 +374,7 @@ static int32_t sys_fstatat64(int32_t dirfd, gaddr_t path, gaddr_t buf, uint32_t 
     void *gbuf = rt_g2h(buf, sizeof(struct arm_stat64));
     if (!gbuf) return -EFAULT;
     struct stat st;
-    if (fstatat(dirfd, redirect_self_exe(hpath, flags), &st, flags) < 0) return -errno; // AT_* flags match
+    if (fstatat(dirfd, redirect_self_exe(hpath, flags & AT_SYMLINK_NOFOLLOW), &st, flags) < 0) return -errno; // AT_* flags match
     struct arm_stat64 out = {
         .st_dev = st.st_dev,
         .__st_ino = (uint32_t)st.st_ino,
@@ -378,7 +405,7 @@ static int32_t sys_statx(int32_t dirfd, gaddr_t path, uint32_t flags, uint32_t m
     if (!hpath) return -EFAULT;
     void *gbuf = rt_g2h(buf, SYS_STATX_SIZE);
     if (!gbuf) return -EFAULT;
-    return sys_ret(syscall(SYS_statx, dirfd, redirect_self_exe(hpath, flags), flags, mask, gbuf));
+    return sys_ret(syscall(SYS_statx, dirfd, redirect_self_exe(hpath, flags & AT_SYMLINK_NOFOLLOW), flags, mask, gbuf));
 }
 
 static int32_t sys_getrandom(gaddr_t buf, uint32_t len, uint32_t flags) {
