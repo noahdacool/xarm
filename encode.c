@@ -233,6 +233,20 @@ static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_add_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->accm_reg]);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
+    case MULTIPLY_UMULL:
+        // EDX:EAX = Rn * Rm (unsigned 64-bit product)
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_mul_m32(xlat, &cpu->reg[intr->srcm_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dsth_reg], X86_REG_EDX);
+        if (intr->flags & INTR_FLAGS_SET_FLAGS) {
+            // N is bit 63, Z tests all 64 bits. C and V are unchanged.
+            x86_emit_test_r_r(xlat, X86_REG_EDX, X86_REG_EDX);
+            x86_emit_setcc_m8(xlat, X86_CC_S, &cpu->apsr_n);
+            x86_emit_or_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->dsth_reg]); // RdLo | RdHi
+            x86_emit_setcc_m8(xlat, X86_CC_E, &cpu->apsr_z);
+        }
+        return; // flags handled above: the 32-bit flag update below does not apply
     default:
         fatal("Cannot encode insn: gmeta=0x%08x, family='MULTIPLY', name='%s'", intr->gaddr, intr->name);
         break;

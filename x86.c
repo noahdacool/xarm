@@ -640,6 +640,13 @@ void x86_emit_imul_r_m32(struct xlat *xlat, enum x86_reg r, uint32_t *m32) {
     asm_line(xlat, at, "imul %s, [%s]", R32(r), resolve_addr(m32, 1));
 }
 
+void x86_emit_mul_m32(struct xlat *xlat, uint32_t *m32) {
+    size_t at = xlat->xbuf_used;
+    emit8(xlat, 0xF7); // mul r/m32 (F7 /4): EDX:EAX = EAX * r/m32, unsigned
+    emit_modrm_abs(xlat, 4, m32);
+    asm_line(xlat, at, "mul dword [%s]", resolve_addr(m32, 1));
+}
+
 void x86_emit_cmp_m8_imm8(struct xlat *xlat, uint8_t *m8, uint8_t imm8) {
     size_t at = xlat->xbuf_used;
     emit8(xlat, 0x80); // cmp r/m8, imm8

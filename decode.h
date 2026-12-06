@@ -67,6 +67,7 @@ enum intr_opcode {
     DATAPROC_MVN,
     MULTIPLY_MUL,
     MULTIPLY_MLA,
+    MULTIPLY_UMULL,
     LOADSTOREMULTI_STMIA,
     LOADSTOREMULTI_STMIB,
     LOADSTOREMULTI_STMDA,
@@ -120,6 +121,7 @@ struct intr {
     enum intr_opkind opkind;
     uint8_t condition;
     uint8_t dest_reg;
+    uint8_t dsth_reg;     // high word of a 64-bit result (RdHi); dest_reg holds RdLo
     uint8_t srcm_reg;
     uint8_t srcn_reg;
     uint8_t accm_reg;
