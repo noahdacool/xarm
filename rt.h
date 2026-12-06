@@ -12,11 +12,13 @@ void rt_trap(gaddr_t gaddr, enum intr_status status, const char *name);
 
 const char *rt_syscall_name(uint32_t syscall_num);
 
-void rt_syscall();
+int32_t rt_syscall();
 void rt_undefined(uint32_t imm32);
 void rt_dmb(uint32_t option);
 
 #define SYS_ARM_EXIT                1
+#define SYS_ARM_IOCTL               54
+#define SYS_ARM_WRITEV              146
 #define SYS_ARM_EXITGROUP           248
 #define SYS_ARM_SETTIDADDRESS       256
 #define SYS_ARM_SETTLS              983045

@@ -429,9 +429,10 @@ static void encode_system(struct xlat *xlat, struct intr *intr, struct cpu *cpu 
             warning("Skipping SVC instruction '%d'", intr->imm);
             return;
         }
-        // rt_syscall();
+        // int32_t rt_syscall();
         x86_emit_mov_r_imm32(xlat, X86_REG_EAX, (uint32_t)rt_syscall);
         x86_emit_call_r(xlat, X86_REG_EAX);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[0], X86_REG_EAX);
         return;
     case SYSTEM_UDF:
         // rt_undefined(uint32_t imm32);

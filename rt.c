@@ -1,4 +1,8 @@
 #include <sys/mman.h>
+#include <sys/syscall.h>
+#include <sys/ioctl.h>
+#include <sys/uio.h>
+#include <unistd.h>
 #include "rt.h"
 #include "util.h"
 
@@ -104,6 +108,8 @@ void rt_trap(gaddr_t gaddr, enum intr_status status, const char *name) {
 const char *rt_syscall_name(uint32_t syscall_num) {
     switch (syscall_num) {
     case SYS_ARM_EXIT:               return "exit";
+    case SYS_ARM_IOCTL:              return "ioctl";
+    case SYS_ARM_WRITEV:             return "writev";
     case SYS_ARM_EXITGROUP:          return "exit_group";
     case SYS_ARM_SETTIDADDRESS:      return "set_tid_address";
     case SYS_ARM_SETTLS:             return "set_tls";
@@ -111,16 +117,16 @@ const char *rt_syscall_name(uint32_t syscall_num) {
     }
 }
 
-void rt_syscall() {
+int32_t rt_syscall() {
     if (rt_hargs->flags & HARGS_DEBUG) debug("rt_syscall ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]);
     switch (rt_cpu->reg[7]) {
-    case 0x1:  // exit
-        exit(rt_cpu->reg[0]);
-        break;
-    default:
-        warning("Skipping ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]);
-        break;
+    case SYS_ARM_EXIT:                     exit(rt_cpu->reg[0]); break;
+    case SYS_ARM_IOCTL:             return ioctl(rt_cpu->reg[0], rt_cpu->reg[1], rt_cpu->reg[2]); break;
+    case SYS_ARM_WRITEV:            return writev(rt_cpu->reg[0], (const struct iovec *)rt_cpu->reg[1], rt_cpu->reg[2]); break;
+    case SYS_ARM_EXITGROUP:         return syscall(SYS_exit_group, rt_cpu->reg[0]); break;
+    default:                               warning("Skipping ARM syscall '%s' (num=%d)", rt_syscall_name(rt_cpu->reg[7]), rt_cpu->reg[7]); break;
     }
+    return -1;
 }
 
 void rt_undefined(uint32_t imm32) {
