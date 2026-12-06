@@ -6,10 +6,18 @@
 #define SYS_ARM_WRITE               4
 #define SYS_ARM_BRK                 45
 #define SYS_ARM_IOCTL               54
+#define SYS_ARM_MPROTECT            125
 #define SYS_ARM_WRITEV              146
+#define SYS_ARM_UGETRLIMIT          191
 #define SYS_ARM_MMAP2               192
 #define SYS_ARM_EXITGROUP           248
 #define SYS_ARM_SETTIDADDRESS       256
+#define SYS_ARM_CLOCKGETTIME        263
+#define SYS_ARM_READLINKAT          332
+#define SYS_ARM_SETROBUSTLIST       338
+#define SYS_ARM_GETRANDOM           384
+#define SYS_ARM_RSEQ                398
+#define SYS_ARM_CLOCKGETTIME64      403
 #define SYS_ARM_SETTLS              983045
 
 #define SYS_UIO_MAXIOV 1024
