@@ -303,6 +303,12 @@ static const char *redirect_self_exe(const char *path, uint32_t flags) {
     return (!(flags & AT_SYMLINK_NOFOLLOW) && is_proc_self_exe(path)) ? sys_hargs->path : path;
 }
 
+static int sys_openat(int32_t dirfd, gaddr_t path, uint32_t flags, uint32_t mode) {
+    const char *hpath = rt_g2h_str(path);
+    if (!hpath) return -EFAULT;
+    return sys_ret(openat(dirfd, redirect_self_exe(hpath, flags), flags, mode));
+}
+
 // Linux fills in every field from the host stat, so the conversion is
 // field by field. dev_t values use the same encoding on both kernels.
 // Timestamps are 32-bit on ARM and wrap in 2038, as in the kernel.
@@ -383,6 +389,7 @@ const char *sys_name(uint32_t syscall_num) {
     case SYS_ARM_EXITGROUP:          return "exit_group";
     case SYS_ARM_SETTIDADDRESS:      return "set_tid_address";
     case SYS_ARM_CLOCKGETTIME:       return "clock_gettime";
+    case SYS_ARM_OPENAT:             return "openat";
     case SYS_ARM_FSTATAT64:          return "fstatat64";
     case SYS_ARM_READLINKAT:         return "readlinkat";
     case SYS_ARM_SETROBUSTLIST:      return "set_robust_list";
@@ -412,6 +419,7 @@ int sys_handler() {
     case SYS_ARM_EXITGROUP:             exit(r[0]);
     case SYS_ARM_SETTIDADDRESS:         return getpid();
     case SYS_ARM_CLOCKGETTIME:          return sys_clock_gettime(r[0], r[1]);
+    case SYS_ARM_OPENAT:                return sys_openat(r[0], r[1], r[2], r[3]);
     case SYS_ARM_FSTATAT64:             return sys_fstatat64(r[0], r[1], r[2], r[3]);
     case SYS_ARM_READLINKAT:            return sys_readlinkat(r[0], r[1], r[2], r[3]);
     case SYS_ARM_SETROBUSTLIST:         return sys_set_robust_list(r[0], r[1]);

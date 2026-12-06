@@ -15,6 +15,7 @@
 #define SYS_ARM_EXITGROUP           248
 #define SYS_ARM_SETTIDADDRESS       256
 #define SYS_ARM_CLOCKGETTIME        263
+#define SYS_ARM_OPENAT              322
 #define SYS_ARM_FSTATAT64           327
 #define SYS_ARM_READLINKAT          332
 #define SYS_ARM_SETROBUSTLIST       338
