@@ -2406,6 +2406,41 @@ static void decode_a_8_8_97_a1(uint32_t insn, struct intr *intr) {
     if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
 }
 
+// Manual A8.8.100 - MLA
+//   - MLA{S}<c> <Rd>, <Ra>, <Rm>, <Ra>
+//   - cond 0000001 S Rd Ra Rm 1001 Ra
+static void decode_a_8_8_100_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 21) != 0b0000001 || bits(insn, 7, 4) != 0b1001) {
+        impossible(insn, intr, "MLA");
+        return;
+    }
+
+    uint32_t s  = bit (insn, 20);
+    uint32_t rd = bits(insn, 19, 16);
+    uint32_t ra = bits(insn, 15, 12);
+    uint32_t rm = bits(insn, 11,  8);
+    uint32_t rn = bits(insn,  3,  0);
+
+    if (rd == CPU_REG_PC ||
+        rn == CPU_REG_PC ||
+        rm == CPU_REG_PC ||
+        ra == CPU_REG_PC) {
+        unpredictable(insn, intr, "MLA");
+        return;
+    }
+
+    intr->name      = "MLA";
+    intr->family    = INTR_FAM_MULTIPLY;
+    intr->opcode    = MULTIPLY_MLA;
+    intr->opkind    = OPKIND_REG;
+    intr->dest_reg  = rd;
+    intr->srcm_reg  = rm;
+    intr->srcn_reg  = rn;
+    intr->accm_reg  = ra;
+
+    if (s) intr->flags |= INTR_FLAGS_SET_FLAGS;
+}
+
 // Manual A8.8.102 - MOV (immediate) A1
 //   - MOV{S}<c> <Rd>, #<const>
 //   - cond 00 1 1101 S 0000 Rd imm12
@@ -2489,6 +2524,32 @@ static void decode_a_8_8_104_a1(uint32_t insn, struct intr *intr) {
 
     if (s)                intr->flags |= INTR_FLAGS_SET_FLAGS;
     if (rd == CPU_REG_PC) intr->flags |= INTR_FLAGS_WRITE_PC;
+}
+
+// Manual A8.8.106 - MOVT
+//   - MOVT<c> <Rd>, #<imm16>
+//   - cond 0011 0100 imm4 Rd imm12
+static void decode_a_8_8_106_a1(uint32_t insn, struct intr *intr) {
+    if (bits(insn, 27, 20) != 0b00110100) {
+        impossible(insn, intr, "MOVT");
+        return;
+    }
+
+    uint32_t imm4  = bits(insn, 19, 16);
+    uint32_t rd    = bits(insn, 15, 12);
+    uint32_t imm12 = bits(insn, 11,  0);
+
+    if (rd == CPU_REG_PC) {
+        unpredictable(insn, intr, "MOVT");
+        return;
+    }
+
+    intr->name      = "MOVT";
+    intr->family    = INTR_FAM_DATAPROC;
+    intr->opcode    = DATAPROC_MOVT;
+    intr->opkind    = OPKIND_IMM;
+    intr->dest_reg  = rd;
+    intr->imm       = (imm4 << 12) | imm12;
 }
 
 // Manual A8.8.114 - MUL
@@ -4347,7 +4408,7 @@ static void decode_a_5_2_5(uint32_t insn, struct intr *intr) {
     }
     uint32_t op = bits(insn, 23, 20);
     if      (BC(op, 000x)) decode_a_8_8_114_a1(insn, intr);
-    else if (BC(op, 001x)) unimplemented(insn, intr, "MLA");
+    else if (BC(op, 001x)) decode_a_8_8_100_a1(insn, intr);
     else if (BC(op, 0100)) unimplemented(insn, intr, "UMAAL");
     else if (BC(op, 0101)) undefined(insn, intr, "Multiply and multiply accumulate");
     else if (BC(op, 0110)) unimplemented(insn, intr, "MLS");
@@ -4694,7 +4755,7 @@ static void decode_a_5_2(uint32_t insn, struct intr *intr) {
     else if (op == 0 && BC(op1,  0xx1x) && BC(op2, 11x1)) decode_a_5_2_9(insn, intr);
     else if (op == 1 && BC(op1, !10xx0))                  decode_a_5_2_3(insn, intr);
     else if (op == 1 && BC(op1,  10000))                  decode_a_8_8_102_a2(insn, intr);
-    else if (op == 1 && BC(op1,  10100))                  unimplemented(insn, intr, "MOVT");
+    else if (op == 1 && BC(op1,  10100))                  decode_a_8_8_106_a1(insn, intr);
     else if (op == 1 && BC(op1,  10x10))                  decode_a_5_2_11(insn, intr);
     else unknown(insn, intr, "Data-processing and miscellaneous instructions");
 }

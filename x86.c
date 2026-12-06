@@ -464,6 +464,20 @@ void x86_emit_mov_m8_r(struct xlat *xlat, uint8_t *m8, enum x86_reg r) {
     asm_line(xlat, at, "mov [%s]" ", %s", resolve_addr(m8, 1), R8(r));
 }
 
+void x86_emit_mov_m16_r(struct xlat *xlat, uint16_t *m16, enum x86_reg r) {
+    size_t at = xlat->xbuf_used;
+    check_r32(r, __func__);
+    emit8(xlat, 0x66); // operand-size prefix
+    if (r == X86_REG_EAX) {
+        emit8(xlat, 0xA3); // mov moffs16, ax
+        emit32(xlat, addr32(m16));
+    } else {
+        emit8(xlat, 0x89); // mov r/m16, r16
+        emit_modrm_abs(xlat, r, m16);
+    }
+    asm_line(xlat, at, "mov [%s]" ", %s", resolve_addr(m16, 1), R16(r));
+}
+
 void x86_emit_mov_m32_r(struct xlat *xlat, uint32_t *m32, enum x86_reg r) {
     size_t at = xlat->xbuf_used;
     check_r32(r, __func__);

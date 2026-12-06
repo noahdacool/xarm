@@ -116,6 +116,10 @@ static void encode_dataproc(struct xlat *xlat, struct intr *intr, struct cpu *cp
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
+    case DATAPROC_MOVT:
+        x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
+        x86_emit_mov_m16_r(xlat, (uint16_t *)&cpu->reg[intr->dest_reg] + 2, X86_REG_EAX);
+        break;
     case DATAPROC_MVN:
         x86_emit_mov_r_r(xlat, X86_REG_EAX, X86_REG_EDX);
         x86_emit_not_r(xlat, X86_REG_EAX);
@@ -221,6 +225,12 @@ static void encode_multiply(struct xlat *xlat, struct intr *intr, struct cpu *cp
     case MULTIPLY_MUL:
         x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
         x86_emit_imul_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcm_reg]);
+        x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
+        break;
+    case MULTIPLY_MLA:
+        x86_emit_mov_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcn_reg]);
+        x86_emit_imul_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->srcm_reg]);
+        x86_emit_add_r_m32(xlat, X86_REG_EAX, &cpu->reg[intr->accm_reg]);
         x86_emit_mov_m32_r(xlat, &cpu->reg[intr->dest_reg], X86_REG_EAX);
         break;
     default:
