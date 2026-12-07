@@ -65,7 +65,7 @@ static int32_t sys_write(int fd, gaddr_t buf, uint32_t len) {
     return sys_ret(write(fd, hbuf, len));
 }
 
-static gaddr_t page_up(gaddr_t a) { return (a + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1); }
+static gaddr_t page_up(gaddr_t a) { return (a + GPAGE_SIZE - 1) & ~(GPAGE_SIZE - 1); }
 
 // Replace guest pages with fresh anonymous host pages. The old contents (and
 // any file mapping) are dropped and the new pages read as zero.
@@ -167,7 +167,7 @@ static int32_t sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t fla
 
     gaddr_t gaddr;
     if (flags & (MAP_FIXED | SYS_MAP_FIXED_NOREPLACE)) {
-        if (addr % PAGE_SIZE) return -EINVAL;
+        if (addr % GPAGE_SIZE) return -EINVAL;
         if (addr < NULL_GUARD) return -EPERM; // like Linux mmap_min_addr
         if (!rt_g2h(addr, len)) return -ENOMEM;
         if ((flags & SYS_MAP_FIXED_NOREPLACE) && !(flags & MAP_FIXED)) {
@@ -184,7 +184,7 @@ static int32_t sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t fla
     int hprot = host_prot(prot);
     int hflags = (flags & SYS_MAP_PASSTHRU) | MAP_FIXED;
     byte *haddr = sys_mm->base + gaddr;
-    void *res = mmap(haddr, len, hprot, hflags, (flags & MAP_ANONYMOUS) ? -1 : fd, (off_t)pgoff * PAGE_SIZE);
+    void *res = mmap(haddr, len, hprot, hflags, (flags & MAP_ANONYMOUS) ? -1 : fd, (off_t)pgoff * GPAGE_SIZE);
     if (res == MAP_FAILED) {
         int err = errno;
         // A failed MAP_FIXED may already have unmapped the range; never leave
@@ -205,7 +205,7 @@ static int32_t sys_mmap2(gaddr_t addr, uint32_t len, uint32_t prot, uint32_t fla
 // becomes inaccessible (PROT_NONE) and its memory goes back to the host.
 // Unmapping a range that was never mapped succeeds, as on Linux.
 static int32_t sys_munmap(gaddr_t addr, uint32_t len) {
-    if (addr % PAGE_SIZE || len == 0 || len > sys_mm->size) return -EINVAL;
+    if (addr % GPAGE_SIZE || len == 0 || len > sys_mm->size) return -EINVAL;
     len = page_up(len);
     if (!rt_g2h(addr, len)) return -EINVAL;
     int32_t err = remap_anon(addr, len, PROT_NONE);
@@ -221,7 +221,7 @@ static int32_t sys_munmap(gaddr_t addr, uint32_t len) {
 
 
 static int32_t sys_mprotect(gaddr_t addr, uint32_t len, uint32_t prot) {
-    if (addr % PAGE_SIZE) return -EINVAL;
+    if (addr % GPAGE_SIZE) return -EINVAL;
     if (prot & ~(uint32_t)(PROT_READ | PROT_WRITE | PROT_EXEC)) return -EINVAL;
     if (len == 0) return 0;
     if (len > sys_mm->size) return -ENOMEM;

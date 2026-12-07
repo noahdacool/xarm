@@ -109,7 +109,7 @@ struct elf *elf_load(struct mm *mm, const struct hargs *hargs) {
     if (!elf->regions) warning("No symbol table found");
 
     // Setup program break
-    if (mm->brk_start % PAGE_SIZE) mm->brk_start += PAGE_SIZE - (mm->brk_start % PAGE_SIZE);
+    if (mm->brk_start % GPAGE_SIZE) mm->brk_start += GPAGE_SIZE - (mm->brk_start % GPAGE_SIZE);
     if (mm->brk_start >= mm->stack_limit) fatal("Program brk start overlaps stack");
     mm->brk_cur = mm->brk_start;
 

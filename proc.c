@@ -43,7 +43,7 @@ struct cpu *proc_setup(struct mm *mm, const struct elf *elf, const struct hargs 
     auxv[auxc++] = AT_PHDR;     auxv[auxc++] = elf->phdr_gaddr;
     auxv[auxc++] = AT_PHENT;    auxv[auxc++] = elf->phentsize;
     auxv[auxc++] = AT_PHNUM;    auxv[auxc++] = elf->phnum;
-    auxv[auxc++] = AT_PAGESZ;   auxv[auxc++] = PAGE_SIZE;
+    auxv[auxc++] = AT_PAGESZ;   auxv[auxc++] = GPAGE_SIZE;
     auxv[auxc++] = AT_BASE;     auxv[auxc++] = 0; // no interpreter
     auxv[auxc++] = AT_ENTRY;    auxv[auxc++] = elf->entry;
     auxv[auxc++] = AT_RANDOM;   auxv[auxc++] = random_addr;
