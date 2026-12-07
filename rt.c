@@ -20,6 +20,9 @@ void rt_init(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *xlat,
 }
 
 byte *rt_get_amap(gaddr_t gaddr) {
+    if (!xlat_in_range(rt_xlat, gaddr) && gaddr < rt_mm->stack_limit && gaddr >= rt_mm->mmap_next) {
+        return rt_mm->base + gaddr;
+    }
     byte *haddr = NULL;
     xlat_get_amap(rt_xlat, gaddr, &haddr);
     if (!haddr) {

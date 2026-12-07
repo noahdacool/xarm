@@ -221,10 +221,26 @@ void xlat_execute(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *
     xlat_get_amap(xlat, elf->entry, &entry);
     if (!entry) fatal("Failed to find translated entry point for gaddr=0x%08x", elf->entry);
     if (hargs->flags & HARGS_DEBUG) debug("Executing translated program at gaddr=0x%08x, haddr=%p", elf->entry, entry);
-
     if (mprotect(mm->mbuf, mm->size, PROT_READ | PROT_WRITE) != 0) fatal("Failed to set READ/WRITE for guest memory");
     if (mprotect(mm->base, NULL_GUARD, PROT_NONE) != 0) fatal("Failed to protect null guard page");
     if (mprotect(xlat->xbuf, xlat->xbuf_sz, PROT_READ | PROT_EXEC) != 0) fatal("Failed to set READ/EXEC for x86 buffer");
+
+#ifdef __arm__
+
+    register void *r_cpu   __asm__("r4") = cpu;    /* force &cpu into r4   */
+    register void *r_entry __asm__("r5") = entry;  /* force entry into r5  */
+    __asm__ volatile(
+        "mov  ip, sp\n\t"
+        "bic  ip, ip, #15\n\t"                     /* align the host stack */
+        "mov  sp, ip\n\t"
+        "bx   %1"                                  /* never returns        */
+        :
+        : "r"(r_cpu), "r"(r_entry)
+        : "ip", "memory");
+    __builtin_unreachable();
+
+#else
+
     __asm__ volatile(
         "andl $-16, %%esp\n\t"     /* align the host stack */
         "jmp  *%%eax"              /* never returns        */
@@ -233,6 +249,8 @@ void xlat_execute(struct mm *mm, struct elf *elf, struct cpu *cpu, struct xlat *
           "a"(entry)               /* force entry into eax */
         : "memory");
     __builtin_unreachable();
+
+#endif
 }
 
 void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs *hargs) {

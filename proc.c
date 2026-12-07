@@ -35,7 +35,7 @@ struct cpu *proc_setup(struct mm *mm, const struct elf *elf, const struct hargs 
     for (int i = argc - 1; i >= 0; i--) argv_addr[i] = push_stack(mm, &sp, argv[i], strlen(argv[i]) + 1);
 
     byte random[16];
-    getrandom(random, 16, 0);
+    ssize_t nrand __attribute__((unused)) = getrandom(random, 16, 0);
     gaddr_t random_addr = push_stack(mm, &sp, random, 16);
 
     uint32_t auxv[32];
