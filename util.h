@@ -31,3 +31,5 @@ gmeta_t to_gmeta(gaddr_t gaddr, uint8_t thumb);
 
 uint32_t bit(uint32_t word, int n);
 uint32_t bits(uint32_t word, int hi, int lo);
+
+/* S. D. G. */

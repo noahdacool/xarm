@@ -748,3 +748,5 @@ void x86_emit_call_r(struct xlat *xlat, enum x86_reg r) {
     emit_modrm_reg(xlat, 2, r);
     asm_line(xlat, at, "call %s", R32(r));
 }
+
+/* S. D. G. */

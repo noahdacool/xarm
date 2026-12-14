@@ -119,3 +119,5 @@ void rt_undefined(uint32_t imm32) {
 void rt_dmb(uint32_t option) {
     warning("Skipping ARM DMB %d instruction", option);
 }
+
+/* S. D. G. */

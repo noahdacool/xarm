@@ -21,3 +21,5 @@ struct mm *mm_init(const struct hargs *hargs __attribute__((unused))) {
     if (mm->mbuf == MAP_FAILED) fatal("Failed to allocate guest memory");
     return mm;
 }
+
+/* S. D. G. */

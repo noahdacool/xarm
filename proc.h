@@ -14,3 +14,5 @@ struct cpu {
 };
 
 struct cpu *proc_setup(struct mm *mm, const struct elf *elf, const struct hargs *hargs);
+
+/* S. D. G. */

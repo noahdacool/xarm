@@ -93,3 +93,5 @@ void x86_emit_push_m32(struct xlat *xlat, uint32_t *m32);
 void x86_emit_push_imm32(struct xlat *xlat, uint32_t imm32);
 void x86_emit_pop_r(struct xlat *xlat, enum x86_reg r);
 void x86_emit_call_r(struct xlat *xlat, enum x86_reg r);
+
+/* S. D. G. */

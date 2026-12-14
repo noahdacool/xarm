@@ -499,3 +499,5 @@ int sys_handler() {
     default:                            warning("Unimplemented ARM syscall '%s' (num=%d)", sys_name(r[7]), r[7]); return -ENOSYS;
     }
 }
+
+/* S. D. G. */

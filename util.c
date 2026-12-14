@@ -59,3 +59,5 @@ inline gmeta_t to_gmeta(gaddr_t gaddr, uint8_t thumb) { return (gaddr & ~1u) | (
 
 inline uint32_t bit(uint32_t word, int n) { return (word >> n) & 1; }
 inline uint32_t bits(uint32_t word, int hi, int lo) { return (word >> lo) & ((1u << (hi - lo + 1)) - 1); }
+
+/* S. D. G. */

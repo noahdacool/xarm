@@ -15,3 +15,5 @@ const char *rt_syscall_name(uint32_t syscall_num);
 int32_t rt_syscall();
 void rt_undefined(uint32_t imm32);
 void rt_dmb(uint32_t option);
+
+/* S. D. G. */

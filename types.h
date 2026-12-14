@@ -17,3 +17,5 @@ struct hargs {
     int gargc;
     char **gargv;
 };
+
+/* S. D. G. */

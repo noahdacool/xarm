@@ -644,3 +644,5 @@ void encode(struct xlat *xlat, struct intr *intr, struct mm *mm, struct cpu *cpu
 
     if (skip_fixup_site) *skip_fixup_site = xlat->xbuf + xlat->xbuf_used - skip_fixup_base;
 }
+
+/* S. D. G. */

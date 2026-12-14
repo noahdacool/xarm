@@ -4,3 +4,5 @@
 #else
 #define BC(val, pattern) BC_MUST_BE_PREPROCESSED_BEFORE_COMPILATION
 #endif
+
+/* S. D. G. */

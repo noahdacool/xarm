@@ -22,3 +22,5 @@
 
 void kuser_init(struct mm *mm, struct hargs *hargs);
 void kuser_set_tls(struct mm *mm, uint32_t tls);
+
+/* S. D. G. */

@@ -258,3 +258,5 @@ void xlat_program(struct mm *mm, struct elf *elf, struct cpu *cpu, struct hargs 
 
     xlat_execute(mm, elf, cpu, xlat, hargs);
 }
+
+/* S. D. G. */
